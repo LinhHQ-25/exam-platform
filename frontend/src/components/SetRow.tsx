@@ -23,6 +23,7 @@ export default function SetRow({ set }: { set: QuestionSet }) {
         {teacher && (
           <p className="set-row-teacher">
             <Link to={`/giao-vien/${teacher.id}`}>{teacher.name}</Link>, {teacher.school}, {teacher.province}
+            <span className="set-row-date">, đăng {formatDate(set.publishedAt)}</span>
           </p>
         )}
       </div>
@@ -37,7 +38,6 @@ export default function SetRow({ set }: { set: QuestionSet }) {
             <dd>{set.minutes} phút</dd>
           </div>
         </dl>
-        <span className="set-row-date">Đăng {formatDate(set.publishedAt)}</span>
         <Link className="btn btn-secondary btn-small" to={`/de/${set.id}/on-tap`}>
           Ôn tập
         </Link>

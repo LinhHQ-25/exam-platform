@@ -10,7 +10,7 @@ docker compose up -d --wait || goto :fail
 .venv\Scripts\python -m pytest -q || goto :fail
 git check-ignore -q .env || (echo DUNG LAI: .env chua duoc bo qua & goto :fail)
 git add app docker-compose.yml .env.example init_db.py tests frontend chay.bat requirements.txt .gitignore README.md
-git diff --cached --quiet || git commit -q -m "Them lop hoc va lam moi giao dien khu dang nhap" || goto :fail
+git diff --cached --quiet || git commit -q -m "Them lop hoc, lam moi giao dien va trang chu co hoat anh" || goto :fail
 git push || goto :fail
 echo.
 echo XONG. Mo http://127.0.0.1:8000 de dung thu. Bam Ctrl+C de dung server.
