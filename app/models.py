@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import DateTime
 
 from app.database import Base
@@ -27,6 +27,15 @@ class Classroom(Base):
     name: Mapped[str] = mapped_column(String(100))
     code: Mapped[str] = mapped_column(String(10), unique=True)
     teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    subject_id: Mapped[str] = mapped_column(String(30), default="toan", server_default="toan")
+    grade: Mapped[int] = mapped_column(default=12, server_default="12")
+    school_year: Mapped[str] = mapped_column(String(9), default="2026-2027", server_default="2026-2027")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    teacher: Mapped["User"] = relationship()
+    members: Mapped[list["ClassMember"]] = relationship(
+        back_populates="classroom", cascade="all, delete-orphan", order_by="ClassMember.joined_at"
+    )
 
 
 class ClassMember(Base):
@@ -34,6 +43,10 @@ class ClassMember(Base):
 
     class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"), primary_key=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    classroom: Mapped[Classroom] = relationship(back_populates="members")
+    student: Mapped["User"] = relationship()
 
 
 class Question(Base):

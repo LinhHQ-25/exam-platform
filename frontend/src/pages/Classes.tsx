@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+
+import { ApiError } from "../api";
+import { useAuth } from "../auth";
+import Button from "../components/Button";
+import ClassCover from "../components/ClassCover";
+import EmptyState from "../components/EmptyState";
+import { TextField } from "../components/Field";
+import Modal from "../components/Modal";
+import PageLoading from "../components/PageLoading";
+import { classesApi, currentSchoolYear, formatSchoolYear, schoolYearOptions, type ClassInput } from "../classes";
+import { GRADES, SUBJECTS } from "../data/library";
+import { useDocumentTitle } from "../useDocumentTitle";
+import { useLoad } from "../useLoad";
+
+export function ClassForm({
+  initial,
+  submitLabel,
+  busyLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initial: ClassInput;
+  submitLabel: string;
+  busyLabel: string;
+  onSubmit: (data: ClassInput) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [values, setValues] = useState(initial);
+  const [nameError, setNameError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setFormError("");
+    if (!values.name.trim()) {
+      setNameError("Nhập tên lớp.");
+      nameRef.current?.focus();
+      return;
+    }
+    setNameError("");
+    setBusy(true);
+    try {
+      await onSubmit({ ...values, name: values.name.trim() });
+    } catch (error) {
+      setFormError(error instanceof ApiError ? error.message : "Không lưu được. Thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="class-form" onSubmit={handleSubmit} noValidate>
+      {formError && (
+        <div className="alert alert-danger" role="alert">
+          {formError}
+        </div>
+      )}
+      <TextField
+        ref={nameRef}
+        label="Tên lớp"
+        hint="Ví dụ: 12A3 hoặc 10 Tin chuyên."
+        value={values.name}
+        maxLength={100}
+        onChange={(event) => setValues({ ...values, name: event.target.value })}
+        error={nameError}
+      />
+      <div className="form-row">
+        <label className="filter">
+          <span>Môn dạy</span>
+          <select value={values.subject_id} onChange={(event) => setValues({ ...values, subject_id: event.target.value })}>
+            {SUBJECTS.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="filter">
+          <span>Khối</span>
+          <select value={values.grade} onChange={(event) => setValues({ ...values, grade: Number(event.target.value) })}>
+            {GRADES.map((grade) => (
+              <option key={grade} value={grade}>
+                Lớp {grade}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="filter">
+        <span>Năm học</span>
+        <select value={values.school_year} onChange={(event) => setValues({ ...values, school_year: event.target.value })}>
+          {[...new Set([...schoolYearOptions(), values.school_year])].map((year) => (
+            <option key={year} value={year}>
+              {formatSchoolYear(year)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="form-actions form-actions-end">
+        {onCancel && (
+          <button type="button" className="btn btn-quiet" onClick={onCancel}>
+            Huỷ
+          </button>
+        )}
+        <Button type="submit" loading={busy}>
+          {busy ? busyLabel : submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function JoinBox({ onJoined }: { onJoined: (message: string) => void }) {
+  const [params, setParams] = useSearchParams();
+  const [code, setCode] = useState(params.get("ma") ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (params.get("ma")) inputRef.current?.focus();
+  }, [params]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const value = code.trim();
+    if (value.length < 4) {
+      setError("Nhập mã lớp gồm 6 kí tự giáo viên gửi.");
+      inputRef.current?.focus();
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      const joined = await classesApi.join(value);
+      setCode("");
+      if (params.get("ma")) setParams({}, { replace: true });
+      onJoined(`Đã vào lớp ${joined.name} của ${joined.teacher_name}.`);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "Không vào được lớp. Thử lại.");
+      inputRef.current?.focus();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="join-box" onSubmit={handleSubmit} noValidate>
+      <div className="join-box-text">
+        <h2>Vào lớp mới</h2>
+        <p>Nhập mã lớp giáo viên gửi qua Zalo, tin nhắn hoặc ghi trên bảng.</p>
+      </div>
+      <div className="join-box-form">
+        <TextField
+          ref={inputRef}
+          label="Mã lớp"
+          value={code}
+          onChange={(event) => setCode(event.target.value.toUpperCase().replace(/\s/g, ""))}
+          maxLength={10}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className="input code-input"
+          error={error}
+        />
+        <Button type="submit" loading={busy}>
+          {busy ? "Đang vào lớp" : "Vào lớp"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export default function ClassesPage() {
+  useDocumentTitle("Lớp học");
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(params.get("tao") === "1");
+  const [notice, setNotice] = useState("");
+  const { data, error, loading, reload } = useLoad(() => classesApi.list());
+  if (!user) return null;
+  const isTeacher = user.role === "teacher";
+
+  function closeCreate() {
+    setCreating(false);
+    if (params.get("tao")) setParams({}, { replace: true });
+  }
+
+  return (
+    <div className="page page-wide">
+      <header className="page-header page-header-row">
+        <div>
+          <h1 className="page-title">Lớp học</h1>
+          <p className="page-intro">
+            {isTeacher
+              ? "Mỗi lớp có một mã riêng. Gửi mã cho học sinh để các em tự vào lớp."
+              : "Các lớp bạn đang học. Bài kiểm tra và bài tập của lớp sẽ hiện trong từng lớp."}
+          </p>
+        </div>
+        {isTeacher && (
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            Tạo lớp
+          </button>
+        )}
+      </header>
+
+      {!isTeacher && (
+        <JoinBox
+          onJoined={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
+      )}
+
+      {notice && (
+        <div className="alert alert-success" role="status">
+          {notice}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <PageLoading inline />
+      ) : error ? (
+        <div className="alert alert-danger" role="alert">
+          {error.message}{" "}
+          <button type="button" className="text-button" onClick={() => void reload()}>
+            Thử lại
+          </button>
+        </div>
+      ) : data && data.length > 0 ? (
+        <section aria-label="Danh sách lớp">
+          {!isTeacher && <h2 className="section-title">Lớp của tôi ({data.length})</h2>}
+          <div className="class-grid">
+            {data.map((item) => (
+              <ClassCover key={item.id} item={item} isTeacher={isTeacher} />
+            ))}
+          </div>
+        </section>
+      ) : isTeacher ? (
+        <EmptyState title="Bạn chưa có lớp nào">
+          Tạo lớp đầu tiên, sau đó gửi mã lớp cho học sinh.{" "}
+          <button type="button" className="text-button" onClick={() => setCreating(true)}>
+            Tạo lớp
+          </button>
+        </EmptyState>
+      ) : (
+        <EmptyState title="Bạn chưa tham gia lớp nào">Nhập mã lớp ở ô phía trên để vào lớp đầu tiên.</EmptyState>
+      )}
+
+      {isTeacher && (
+        <Modal open={creating} title="Tạo lớp mới" onClose={closeCreate}>
+          <ClassForm
+            initial={{ name: "", subject_id: "toan", grade: 12, school_year: currentSchoolYear() }}
+            submitLabel="Tạo lớp"
+            busyLabel="Đang tạo lớp"
+            onCancel={closeCreate}
+            onSubmit={async (values) => {
+              const created = await classesApi.create(values);
+              setCreating(false);
+              navigate(`/lop-hoc/${created.id}?moi=1`);
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}

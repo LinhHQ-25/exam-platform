@@ -18,7 +18,7 @@ ALGORITHM = "HS256"
 TOKEN_LIFETIME = timedelta(hours=8)
 
 password_hasher = PasswordHash.recommended()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
 def hash_password(password: str) -> str:
