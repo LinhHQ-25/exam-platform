@@ -5,6 +5,7 @@ from sqlalchemy import text
 
 from app import models  # noqa: F401  (đăng ký các bảng với Base)
 from app.database import Base, engine
+from app.routers import auth
 
 
 @asynccontextmanager
@@ -14,6 +15,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Exam Platform", lifespan=lifespan)
+app.include_router(auth.router)
 
 
 @app.get("/")
