@@ -1,37 +1,26 @@
-import { api } from "./api";
+import { api, items } from "./api";
+import type * as T from "./api-types";
 
-export interface Member {
-  id: number;
-  full_name: string;
-  email: string | null;
-  joined_at: string;
+export type Member = T.MemberResponse;
+export type ClassSummary = T.ClassSummary;
+export type ClassDetail = T.ClassDetail;
+export type ClassInput = T.ClassCreate;
+
+export const TERM_LABEL: Record<number, string> = { 1: "Học kỳ 1", 2: "Học kỳ 2", 3: "Học kỳ hè" };
+
+export function termText(item: { term: number; school_year: string }): string {
+  return `${TERM_LABEL[item.term] ?? `Học kỳ ${item.term}`}, ${formatSchoolYear(item.school_year)}`;
 }
 
-export interface ClassSummary {
-  id: number;
-  name: string;
-  subject_id: string;
-  grade: number;
-  school_year: string;
-  teacher_name: string;
-  student_count: number;
-  code: string | null;
-  created_at: string;
-}
-
-export interface ClassDetail extends ClassSummary {
-  members: Member[];
-}
-
-export interface ClassInput {
-  name: string;
-  subject_id: string;
-  grade: number;
-  school_year: string;
+export function currentTerm(today = new Date()): number {
+  const month = today.getMonth() + 1;
+  if (month >= 8 || month === 1) return 1;
+  if (month <= 5) return 2;
+  return 3;
 }
 
 export const classesApi = {
-  list: () => api<ClassSummary[]>("/classes"),
+  list: () => items<ClassSummary>("/classes"),
   get: (id: number) => api<ClassDetail>(`/classes/${id}`),
   create: (data: ClassInput) => api<ClassDetail>("/classes", { json: data }),
   update: (id: number, data: Partial<ClassInput>) => api<ClassDetail>(`/classes/${id}`, { method: "PATCH", json: data }),

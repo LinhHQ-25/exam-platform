@@ -1,0 +1,412 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app import audit
+from app.api import Id, Page, whole
+from app.access import own_attempt, own_attempt_locked, teacher_attempt
+from app.database import get_db
+from app.grading import (
+    GRACE,
+    details_visible,
+    exam_items,
+    expire_if_needed,
+    finalize,
+    lock_attempt,
+    recompute,
+    student_score,
+    total_points,
+)
+from app.models import Answer, Attempt, AuditLog, ExamQuestion, ProctorEvent, User, UserSession
+from app.realtime import hub
+from app.schemas import (
+    AnswerIn,
+    AppealBrief,
+    AttemptChoice,
+    AttemptOut,
+    AttemptQuestion,
+    AttemptResult,
+    AttemptReview,
+    ChoiceOut,
+    EventIn,
+    EventOut,
+    GradeIn,
+    HistoryEntry,
+    ResultQuestion,
+    ReviewAnswer,
+    SavedAnswer,
+)
+from app.security import get_current_session, require_role
+from app.timeutil import aware, now
+
+router = APIRouter(prefix="/attempts", tags=["Làm bài"])
+student_only = require_role("student")
+teacher_only = require_role("teacher")
+
+EVENT_LABELS = {
+    "no_face": "Không thấy khuôn mặt",
+    "multi_face": "Có người khác trong khung hình",
+    "phone": "Có điện thoại trong khung hình",
+    "book": "Có sách vở trong khung hình",
+    "tab_hidden": "Rời khỏi trang làm bài",
+    "fullscreen_exit": "Thoát toàn màn hình",
+    "camera_off": "Tắt hoặc mất camera",
+    "paste": "Dán nội dung từ ngoài",
+    "new_device": "Mở bài trên thiết bị khác",
+}
+
+
+def attempt_payload(attempt: Attempt) -> AttemptOut:
+    items = exam_items(attempt)
+    questions = []
+    for question_id in attempt.question_order:
+        item = items.get(question_id)
+        if item is None:
+            continue
+        by_id = {choice.id: choice for choice in item.question.choices}
+        order = attempt.choice_order.get(str(question_id)) or list(by_id)
+        questions.append(
+            AttemptQuestion(
+                id=question_id,
+                kind=item.question.kind,
+                content=item.question.content,
+                points=item.points,
+                choices=[AttemptChoice(id=cid, content=by_id[cid].content) for cid in order if cid in by_id],
+            )
+        )
+    return AttemptOut(
+        id=attempt.id,
+        assignment_id=attempt.assignment_id,
+        title=attempt.assignment.title,
+        class_name=attempt.assignment.classroom.name,
+        started_at=attempt.started_at,
+        deadline_at=attempt.deadline_at,
+        submitted_at=attempt.submitted_at,
+        server_time=now(),
+        proctoring=attempt.assignment.proctoring,
+        open_book=attempt.assignment.open_book,
+        questions=questions,
+        answers=[
+            SavedAnswer(question_id=a.question_id, choice_ids=a.choice_ids or [], text=a.text or "")
+            for a in attempt.answers
+        ],
+    )
+
+
+def add_event(db: Session, attempt: Attempt, student: User, kind: str, detail: str = "") -> None:
+    current = now()
+    db.add(ProctorEvent(attempt_id=attempt.id, kind=kind, detail=detail, at=current))
+    db.commit()
+    hub.publish(
+        attempt.assignment_id,
+        {
+            "type": "event",
+            "student_id": student.id,
+            "student_name": student.full_name,
+            "kind": kind,
+            "label": EVENT_LABELS[kind],
+            "at": current.isoformat(),
+        },
+    )
+
+
+def follow_device(db: Session, attempt: Attempt, session: UserSession) -> bool:
+    """Bài đang làm được mở ở phiên đăng nhập khác: vẫn cho làm tiếp (máy hỏng, hết pin) nhưng ghi nhận lại.
+
+    Trả về True nếu đã ghi, tức là giao dịch vừa kết thúc và khoá trên bài làm không còn.
+    """
+    if attempt.submitted_at is not None or attempt.session_id == session.id:
+        return False
+    first = attempt.session_id is None
+    attempt.session_id = session.id
+    if first:
+        db.commit()
+    else:
+        add_event(db, attempt, session.user, "new_device")
+    return True
+
+
+def writable(db: Session, attempt: Attempt) -> None:
+    if expire_if_needed(db, attempt) or attempt.submitted_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bài đã nộp, không sửa được nữa.")
+    if now() > aware(attempt.deadline_at) + GRACE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đã hết giờ làm bài.")
+
+
+@router.get("/{attempt_id}", response_model=AttemptOut)
+def get_attempt(
+    attempt_id: Id,
+    user: User = Depends(student_only),
+    session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+):
+    attempt = own_attempt(attempt_id, user, db)
+    expire_if_needed(db, attempt)
+    follow_device(db, attempt, session)
+    return attempt_payload(attempt)
+
+
+@router.put("/{attempt_id}/answers/{question_id}", response_model=SavedAnswer)
+def save_answer(
+    attempt_id: Id,
+    question_id: Id,
+    data: AnswerIn,
+    user: User = Depends(student_only),
+    session: UserSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+):
+    attempt = own_attempt_locked(attempt_id, user, db)
+    if follow_device(db, attempt, session):
+        attempt = own_attempt_locked(attempt_id, user, db)
+    writable(db, attempt)
+    item = db.get(ExamQuestion, (attempt.assignment.exam_id, question_id), options=[joinedload(ExamQuestion.question)])
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Câu hỏi không có trong bài")
+    valid = {choice.id for choice in item.question.choices}
+    choice_ids = sorted(set(data.choice_ids))
+    if not set(choice_ids) <= valid:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Đáp án không thuộc câu hỏi này")
+    if item.question.kind == "single" and len(choice_ids) > 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Câu này chỉ chọn một đáp án")
+    answer = db.get(Answer, (attempt.id, question_id))
+    if answer is None:
+        answer = Answer(attempt_id=attempt.id, question_id=question_id)
+        db.add(answer)
+    answer.choice_ids = choice_ids if item.question.kind != "essay" else []
+    answer.text = data.text if item.question.kind == "essay" else ""
+    answer.saved_at = now()
+    saved = SavedAnswer(question_id=question_id, choice_ids=answer.choice_ids, text=answer.text)
+    assignment_id, student_id = attempt.assignment_id, attempt.student_id
+    db.commit()
+    hub.publish(assignment_id, {"type": "progress", "student_id": student_id})
+    return saved
+
+
+@router.post("/{attempt_id}/submit", response_model=AttemptResult)
+def submit(attempt_id: Id, user: User = Depends(student_only), db: Session = Depends(get_db)):
+    attempt = lock_attempt(db, own_attempt(attempt_id, user, db))
+    if attempt.submitted_at is None:
+        expired = now() > aware(attempt.deadline_at) + GRACE
+        finalize(db, attempt, automatic=expired)
+        db.commit()
+        db.refresh(attempt)
+    return result_of(attempt)
+
+
+@router.post("/{attempt_id}/events", status_code=status.HTTP_204_NO_CONTENT)
+def report_event(attempt_id: Id, data: EventIn, user: User = Depends(student_only), db: Session = Depends(get_db)):
+    attempt = own_attempt(attempt_id, user, db)
+    if attempt.submitted_at is not None:
+        return
+    current = now()
+    recent = [e for e in attempt.events if e.kind == data.kind and current - aware(e.at) < timedelta(seconds=10)]
+    if recent:
+        return
+    add_event(db, attempt, user, data.kind, data.detail.strip())
+
+
+def appeal_briefs(attempt: Attempt) -> dict[int, AppealBrief]:
+    return {appeal.question_id: AppealBrief.model_validate(appeal) for appeal in attempt.appeals}
+
+
+def result_of(attempt: Attempt) -> AttemptResult:
+    assignment = attempt.assignment
+    visible = details_visible(assignment)
+    score, pending = student_score(attempt)
+    total = total_points(assignment)
+    items = exam_items(attempt)
+    answers = {answer.question_id: answer for answer in attempt.answers}
+    appeals = appeal_briefs(attempt)
+    questions = []
+    if visible and attempt.submitted_at:
+        for question_id in attempt.question_order:
+            item = items.get(question_id)
+            if item is None:
+                continue
+            answer = answers.get(question_id)
+            done = answer is not None and answer.grade_status in ("auto", "reviewed")
+            by_id = {choice.id: choice for choice in item.question.choices}
+            order = attempt.choice_order.get(str(question_id)) or list(by_id)
+            questions.append(
+                ResultQuestion(
+                    id=question_id,
+                    kind=item.question.kind,
+                    content=item.question.content,
+                    points=item.points,
+                    choices=[ChoiceOut.model_validate(by_id[cid]) for cid in order if cid in by_id] or None,
+                    choice_ids=answer.choice_ids if answer else [],
+                    text=answer.text if answer else "",
+                    earned=answer.points if done else None,
+                    grade_status=answer.grade_status if answer else "auto",
+                    feedback=answer.feedback if done else "",
+                    explanation=item.question.explanation or None,
+                    appeal=appeals.get(question_id),
+                )
+            )
+    shown = score if visible and pending == 0 else None
+    return AttemptResult(
+        attempt_id=attempt.id,
+        title=assignment.title,
+        submitted_at=attempt.submitted_at,
+        auto_submitted=attempt.auto_submitted,
+        score=shown,
+        total_points=total,
+        score10=(shown * 10 / total).quantize(Decimal("0.01")) if shown is not None and total else None,
+        pending=pending,
+        details_visible=visible,
+        questions=questions,
+    )
+
+
+@router.get("/{attempt_id}/result", response_model=AttemptResult)
+def get_result(attempt_id: Id, user: User = Depends(student_only), db: Session = Depends(get_db)):
+    attempt = own_attempt(attempt_id, user, db)
+    expire_if_needed(db, attempt)
+    if attempt.submitted_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bài chưa nộp.")
+    return result_of(attempt)
+
+
+# ---------- Giảng viên ----------
+
+
+def review_of(attempt: Attempt) -> AttemptReview:
+    answers = {answer.question_id: answer for answer in attempt.answers}
+    appeals = appeal_briefs(attempt)
+    rows = []
+    for position, item in enumerate(attempt.assignment.exam.items, start=1):
+        answer = answers.get(item.question_id)
+        rows.append(
+            ReviewAnswer(
+                question_id=item.question_id,
+                position=position,
+                kind=item.question.kind,
+                content=item.question.content,
+                points=item.points,
+                choices=[ChoiceOut.model_validate(choice) for choice in item.question.choices],
+                rubric=item.question.rubric,
+                explanation=item.question.explanation,
+                choice_ids=answer.choice_ids if answer else [],
+                text=answer.text if answer else "",
+                earned=answer.points if answer else None,
+                grade_status=answer.grade_status if answer else "auto",
+                feedback=answer.feedback if answer else "",
+                ai_points=answer.ai_points if answer else None,
+                ai_feedback=answer.ai_feedback if answer else "",
+                ai_error=answer.ai_error if answer else "",
+                appeal=appeals.get(item.question_id),
+            )
+        )
+    return AttemptReview(
+        attempt_id=attempt.id,
+        assignment_id=attempt.assignment_id,
+        assignment_title=attempt.assignment.title,
+        class_name=attempt.assignment.classroom.name,
+        student_name=attempt.student.full_name,
+        student_email=attempt.student.email,
+        student_code=attempt.student.student_code,
+        started_at=attempt.started_at,
+        submitted_at=attempt.submitted_at,
+        auto_submitted=attempt.auto_submitted,
+        score=attempt.score,
+        total_points=total_points(attempt.assignment),
+        answers=rows,
+        events=[EventOut.model_validate(event) for event in attempt.events],
+    )
+
+
+@router.get("/{attempt_id}/review", response_model=AttemptReview)
+def review(attempt_id: Id, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    attempt = teacher_attempt(attempt_id, user, db)
+    expire_if_needed(db, attempt)
+    return review_of(attempt)
+
+
+HISTORY_ACTIONS = ("graded", "ai_requested", "appeal_resolved", "key_changed")
+
+
+@router.get("/{attempt_id}/history", response_model=Page[HistoryEntry])
+def history(attempt_id: Id, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    """Ai đã sửa điểm bài này, lúc nào, từ bao nhiêu thành bao nhiêu."""
+    attempt = teacher_attempt(attempt_id, user, db)
+    rows = db.scalars(
+        select(AuditLog)
+        .options(joinedload(AuditLog.actor))
+        .where(
+            AuditLog.entity == "attempt", AuditLog.entity_id == attempt.id, AuditLog.action.in_(HISTORY_ACTIONS)
+        )
+        .order_by(AuditLog.at.desc(), AuditLog.id.desc())
+        .limit(100)
+    ).all()
+    return whole([
+        HistoryEntry(at=row.at, actor=row.actor.full_name if row.actor else "", action=row.action, detail=row.detail)
+        for row in rows
+    ])
+
+
+def position_in_exam(attempt: Attempt, question_id: Id) -> int:
+    return [item.question_id for item in attempt.assignment.exam.items].index(question_id) + 1
+
+
+def essay_answer(db: Session, attempt: Attempt, question_id: Id) -> tuple[Answer, Decimal]:
+    if attempt.submitted_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Sinh viên chưa nộp bài.")
+    item = exam_items(attempt).get(question_id)
+    answer = db.get(Answer, (attempt.id, question_id))
+    if item is None or answer is None or item.question.kind != "essay":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy câu tự luận này")
+    return answer, item.points
+
+
+@router.put("/{attempt_id}/answers/{question_id}/grade", response_model=AttemptReview)
+def grade(
+    attempt_id: Id,
+    question_id: Id,
+    data: GradeIn,
+    user: User = Depends(teacher_only),
+    db: Session = Depends(get_db),
+):
+    attempt = lock_attempt(db, teacher_attempt(attempt_id, user, db))
+    answer, maximum = essay_answer(db, attempt, question_id)
+    if data.points > maximum:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Câu này tối đa {maximum} điểm.")
+    audit.record(
+        db,
+        user,
+        "graded",
+        "attempt",
+        attempt.id,
+        position=position_in_exam(attempt, question_id),
+        old=answer.points if answer.grade_status == "reviewed" else None,
+        new=data.points,
+        ai=answer.ai_points,
+    )
+    answer.points = data.points
+    answer.feedback = data.feedback.strip()
+    answer.grade_status = "reviewed"
+    recompute(attempt)
+    db.commit()
+    db.refresh(attempt)
+    hub.publish(attempt.assignment_id, {"type": "attempt", "student_id": attempt.student_id})
+    return review_of(attempt)
+
+
+@router.post("/{attempt_id}/answers/{question_id}/regrade", response_model=AttemptReview)
+def regrade(attempt_id: Id, question_id: Id, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    from app import ai
+
+    attempt = teacher_attempt(attempt_id, user, db)
+    answer, _ = essay_answer(db, attempt, question_id)
+    if not ai.enabled():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Chưa cấu hình AI nên chưa chấm tự động được.")
+    audit.record(db, user, "ai_requested", "attempt", attempt.id, position=position_in_exam(attempt, question_id))
+    answer.grade_status = "waiting_ai"
+    answer.ai_error = ""
+    answer.points = None
+    recompute(attempt)
+    db.commit()
+    db.refresh(attempt)
+    return review_of(attempt)

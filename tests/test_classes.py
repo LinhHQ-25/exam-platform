@@ -1,4 +1,4 @@
-CLASS = {"name": "12A3", "subject_id": "toan", "grade": 12, "school_year": "2026-2027"}
+CLASS = {"name": "DHKHMT19A", "term": 1, "school_year": "2026-2027"}
 
 
 def test_teacher_creates_class_and_student_joins(client, make_user):
@@ -17,8 +17,8 @@ def test_teacher_creates_class_and_student_joins(client, make_user):
 
     assert client.post("/api/classes/join", json={"code": code}, headers=student).status_code == 409
 
-    mine = client.get("/api/classes", headers=student).json()
-    assert [item["name"] for item in mine] == ["12A3"]
+    mine = client.get("/api/classes", headers=student).json()["items"]
+    assert [item["name"] for item in mine] == ["DHKHMT19A"]
 
     detail = client.get(f"/api/classes/{created.json()['id']}", headers=teacher).json()
     assert detail["student_count"] == 1
@@ -64,8 +64,8 @@ def test_remove_member_leave_update_and_delete(client, make_user):
     assert client.post(f"/api/classes/{created['id']}/leave", headers=second).status_code == 204
     assert client.get(f"/api/classes/{created['id']}", headers=teacher).json()["student_count"] == 0
 
-    updated = client.patch(f"/api/classes/{created['id']}", json={"name": "12A4"}, headers=teacher).json()
-    assert updated["name"] == "12A4" and updated["subject_id"] == "toan"
+    updated = client.patch(f"/api/classes/{created['id']}", json={"name": "DHKHMT19B", "term": 2}, headers=teacher).json()
+    assert updated["name"] == "DHKHMT19B" and updated["term"] == 2 and updated["school_year"] == "2026-2027"
 
     assert client.delete(f"/api/classes/{created['id']}", headers=teacher).status_code == 204
-    assert client.get("/api/classes", headers=teacher).json() == []
+    assert client.get("/api/classes", headers=teacher).json()["items"] == []

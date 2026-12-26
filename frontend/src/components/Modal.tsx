@@ -6,12 +6,14 @@ export default function Modal({
   onClose,
   children,
   variant = "dialog",
+  wide = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   variant?: "dialog" | "sheet";
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -26,7 +28,7 @@ export default function Modal({
   return (
     <dialog
       ref={ref}
-      className={variant === "sheet" ? "modal modal-sheet" : "modal"}
+      className={["modal", variant === "sheet" ? "modal-sheet" : "", wide ? "modal-wide" : ""].filter(Boolean).join(" ")}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

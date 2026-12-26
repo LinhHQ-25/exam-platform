@@ -1,59 +1,67 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { api, getToken, SESSION_EXPIRED_EVENT, setToken, type User } from "./api";
+import { api, SESSION_EXPIRED_EVENT, type User } from "./api";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   notice: string;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  updateUser: (user: User) => void;
   clearNotice: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const currentUser = () => api<{ user: User | null }>("/auth/session").then((session) => session.user);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(() => getToken() !== null);
+  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!getToken()) return;
-    api<User>("/auth/me")
+    // Bản cũ lưu token trong localStorage; xoá đi để không còn nằm lại trên máy.
+    try {
+      localStorage.removeItem("exam_platform_token");
+    } catch {
+      // Trình duyệt chặn lưu trữ thì không có gì để xoá.
+    }
+    currentUser()
       .then(setUser)
-      .catch(() => setToken(null))
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     function onExpired() {
-      setToken(null);
-      setUser(null);
-      setNotice("Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.");
+      setUser((current) => {
+        if (current) setNotice("Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.");
+        return null;
+      });
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const result = await api<{ access_token: string }>("/auth/login", {
-      form: { username: email, password },
-    });
-    setToken(result.access_token);
-    setUser(await api<User>("/auth/me"));
+    await api("/auth/login", { form: { username: email, password } });
+    setUser(await currentUser());
     setNotice("");
   }, []);
 
-  const logout = useCallback(() => {
-    setToken(null);
-    setUser(null);
+  const logout = useCallback(async () => {
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+    }
   }, []);
 
   const clearNotice = useCallback(() => setNotice(""), []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, notice, login, logout, clearNotice }}>
+    <AuthContext.Provider value={{ user, loading, notice, login, logout, updateUser: setUser, clearNotice }}>
       {children}
     </AuthContext.Provider>
   );

@@ -7,8 +7,15 @@ import SiteHeader from "./SiteHeader";
 export default function PublicLayout() {
   const location = useLocation();
   useEffect(() => {
+    if (location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+    }
     window.scrollTo(0, 0);
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
 
   return (
     <div className="public">
@@ -16,11 +23,6 @@ export default function PublicLayout() {
         Bỏ qua đến nội dung
       </a>
       <SiteHeader />
-      <p className="demo-notice">
-        <span className="container">
-          Bản đang phát triển: một số tính năng chưa hoạt động, đề và giáo viên trên trang là dữ liệu minh hoạ.
-        </span>
-      </p>
       <div id="noi-dung" className="public-main">
         <Outlet />
       </div>

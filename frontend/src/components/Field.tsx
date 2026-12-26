@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 
 interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
@@ -62,7 +63,7 @@ export const PasswordField = forwardRef<HTMLInputElement, Omit<FieldProps, "type
             onClick={() => setVisible((value) => !value)}
             aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
           >
-            {visible ? "Ẩn" : "Hiện"}
+            {visible ? <EyeOff className="ic" aria-hidden="true" /> : <Eye className="ic" aria-hidden="true" />}
           </button>
         }
       />

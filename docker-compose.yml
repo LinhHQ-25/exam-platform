@@ -6,13 +6,27 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: exam_platform
     ports:
-      - "5433:5432"
+      # Chỉ mở cho chính máy này; máy khác trong mạng không nối thẳng vào database được.
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U exam -d exam_platform"]
       interval: 3s
       retries: 20
+
+  # Chạy cả ứng dụng trong Docker: docker compose --profile full up --build
+  web:
+    profiles: ["full"]
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://exam:${DB_PASSWORD}@db:5432/exam_platform
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

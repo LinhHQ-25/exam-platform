@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+.env
+**/__pycache__
+.pytest_cache
+frontend/node_modules
+frontend/dist
+tests
+ml
+scripts
+docs
+mo-hinh-giam-sat.zip

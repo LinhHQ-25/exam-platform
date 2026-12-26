@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api";
 import { useAuth } from "../auth";
 import Button from "../components/Button";
-import ClassCover from "../components/ClassCover";
+import ClassTable from "../components/ClassCover";
 import EmptyState from "../components/EmptyState";
 import { TextField } from "../components/Field";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
-import { classesApi, currentSchoolYear, formatSchoolYear, schoolYearOptions, type ClassInput } from "../classes";
-import { GRADES, SUBJECTS } from "../data/library";
+import {
+  classesApi,
+  currentSchoolYear,
+  currentTerm,
+  formatSchoolYear,
+  schoolYearOptions,
+  TERM_LABEL,
+  type ClassInput,
+} from "../classes";
+import { coursesApi } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
+import { SideNotes, SideSummary } from "../components/SideSummary";
 
 export function ClassForm({
   initial,
@@ -32,6 +41,7 @@ export function ClassForm({
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const { data: courses } = useLoad(() => coursesApi.list());
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -62,44 +72,52 @@ export function ClassForm({
       <TextField
         ref={nameRef}
         label="Tên lớp"
-        hint="Ví dụ: 12A3 hoặc 10 Tin chuyên."
+        hint="Ví dụ: DHKHMT19A hoặc Nhóm 3, thứ Hai, tiết 1–3."
         value={values.name}
         maxLength={100}
         onChange={(event) => setValues({ ...values, name: event.target.value })}
         error={nameError}
       />
+      <label className="filter">
+        <span>Học phần</span>
+        <select
+          value={values.course_id ?? ""}
+          onChange={(event) => setValues({ ...values, course_id: event.target.value ? Number(event.target.value) : null })}
+        >
+          <option value="">Chưa gắn học phần</option>
+          {(courses ?? []).map((course) => (
+            <option key={course.id} value={course.id}>
+              {course.code ? `${course.code}, ` : ""}
+              {course.name}
+            </option>
+          ))}
+        </select>
+        <small className="filter-hint">
+          Gắn học phần giúp chọn nhanh đề thi khi giao bài. Chưa có học phần? <Link to="/hoc-phan?tao=1">Tạo học phần</Link>
+        </small>
+      </label>
       <div className="form-row">
         <label className="filter">
-          <span>Môn dạy</span>
-          <select value={values.subject_id} onChange={(event) => setValues({ ...values, subject_id: event.target.value })}>
-            {SUBJECTS.map((subject) => (
-              <option key={subject.id} value={subject.id}>
-                {subject.name}
+          <span>Học kỳ</span>
+          <select value={values.term} onChange={(event) => setValues({ ...values, term: Number(event.target.value) })}>
+            {Object.entries(TERM_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
         </label>
         <label className="filter">
-          <span>Khối</span>
-          <select value={values.grade} onChange={(event) => setValues({ ...values, grade: Number(event.target.value) })}>
-            {GRADES.map((grade) => (
-              <option key={grade} value={grade}>
-                Lớp {grade}
+          <span>Năm học</span>
+          <select value={values.school_year} onChange={(event) => setValues({ ...values, school_year: event.target.value })}>
+            {[...new Set([...schoolYearOptions(), values.school_year])].map((year) => (
+              <option key={year} value={year}>
+                {formatSchoolYear(year)}
               </option>
             ))}
           </select>
         </label>
       </div>
-      <label className="filter">
-        <span>Năm học</span>
-        <select value={values.school_year} onChange={(event) => setValues({ ...values, school_year: event.target.value })}>
-          {[...new Set([...schoolYearOptions(), values.school_year])].map((year) => (
-            <option key={year} value={year}>
-              {formatSchoolYear(year)}
-            </option>
-          ))}
-        </select>
-      </label>
       <div className="form-actions form-actions-end">
         {onCancel && (
           <button type="button" className="btn btn-quiet" onClick={onCancel}>
@@ -129,7 +147,7 @@ function JoinBox({ onJoined }: { onJoined: (message: string) => void }) {
     event.preventDefault();
     const value = code.trim();
     if (value.length < 4) {
-      setError("Nhập mã lớp gồm 6 kí tự giáo viên gửi.");
+      setError("Nhập mã lớp gồm 6 ký tự.");
       inputRef.current?.focus();
       return;
     }
@@ -152,7 +170,7 @@ function JoinBox({ onJoined }: { onJoined: (message: string) => void }) {
     <form className="join-box" onSubmit={handleSubmit} noValidate>
       <div className="join-box-text">
         <h2>Vào lớp mới</h2>
-        <p>Nhập mã lớp giáo viên gửi qua Zalo, tin nhắn hoặc ghi trên bảng.</p>
+        <p>Mã lớp gồm 6 ký tự do giảng viên cung cấp.</p>
       </div>
       <div className="join-box-form">
         <TextField
@@ -176,7 +194,7 @@ function JoinBox({ onJoined }: { onJoined: (message: string) => void }) {
 }
 
 export default function ClassesPage() {
-  useDocumentTitle("Lớp học");
+  useDocumentTitle("Lớp học phần");
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -195,11 +213,11 @@ export default function ClassesPage() {
     <div className="page page-wide">
       <header className="page-header page-header-row">
         <div>
-          <h1 className="page-title">Lớp học</h1>
+          <h1 className="page-title">Lớp học phần</h1>
           <p className="page-intro">
             {isTeacher
-              ? "Mỗi lớp có một mã riêng. Gửi mã cho học sinh để các em tự vào lớp."
-              : "Các lớp bạn đang học. Bài kiểm tra và bài tập của lớp sẽ hiện trong từng lớp."}
+              ? "Mỗi lớp có một mã tham gia riêng. Sinh viên dùng mã để vào lớp, sau đó giảng viên giao đề cho lớp."
+              : "Các lớp học phần bạn đang theo học. Bài được giao hiển thị trong từng lớp và tại mục Bài được giao."}
           </p>
         </div>
         {isTeacher && (
@@ -224,6 +242,8 @@ export default function ClassesPage() {
         </div>
       )}
 
+      <div className="page-split">
+        <div className="page-split-main">
       {loading && !data ? (
         <PageLoading inline />
       ) : error ? (
@@ -236,15 +256,11 @@ export default function ClassesPage() {
       ) : data && data.length > 0 ? (
         <section aria-label="Danh sách lớp">
           {!isTeacher && <h2 className="section-title">Lớp của tôi ({data.length})</h2>}
-          <div className="class-grid">
-            {data.map((item) => (
-              <ClassCover key={item.id} item={item} isTeacher={isTeacher} />
-            ))}
-          </div>
+          <ClassTable items={data} isTeacher={isTeacher} />
         </section>
       ) : isTeacher ? (
         <EmptyState title="Bạn chưa có lớp nào">
-          Tạo lớp đầu tiên, sau đó gửi mã lớp cho học sinh.{" "}
+          Tạo lớp đầu tiên, sau đó gửi mã lớp cho sinh viên.{" "}
           <button type="button" className="text-button" onClick={() => setCreating(true)}>
             Tạo lớp
           </button>
@@ -252,11 +268,44 @@ export default function ClassesPage() {
       ) : (
         <EmptyState title="Bạn chưa tham gia lớp nào">Nhập mã lớp ở ô phía trên để vào lớp đầu tiên.</EmptyState>
       )}
+        </div>
+        <aside className="page-split-aside">
+          {isTeacher ? (
+            <>
+              <SideSummary
+                title="Tổng hợp"
+                rows={[
+                  { label: "Lớp học phần", value: (data ?? []).length },
+                  { label: "Sinh viên", value: (data ?? []).reduce((total, item) => total + item.student_count, 0) },
+                  { label: "Lớp chưa gắn học phần", value: (data ?? []).filter((item) => !item.course_id).length },
+                ]}
+              />
+              <SideNotes
+                title="Mời sinh viên vào lớp"
+                items={[
+                  "Mở lớp, sao chép mã lớp hoặc đường dẫn mời.",
+                  "Gửi cho sinh viên qua kênh liên lạc của lớp.",
+                  "Sinh viên đăng nhập và nhập mã để tham gia; danh sách cập nhật ngay.",
+                ]}
+              />
+            </>
+          ) : (
+            <SideNotes
+              title="Tham gia lớp học phần"
+              items={[
+                "Nhận mã lớp gồm 6 ký tự từ giảng viên.",
+                "Nhập mã vào ô Vào lớp mới ở đầu trang.",
+                "Bài được giao sẽ hiển thị trong lớp và tại mục Bài được giao.",
+              ]}
+            />
+          )}
+        </aside>
+      </div>
 
       {isTeacher && (
-        <Modal open={creating} title="Tạo lớp mới" onClose={closeCreate}>
+        <Modal open={creating} title="Tạo lớp học phần" onClose={closeCreate}>
           <ClassForm
-            initial={{ name: "", subject_id: "toan", grade: 12, school_year: currentSchoolYear() }}
+            initial={{ name: "", course_id: null, term: currentTerm(), school_year: currentSchoolYear() }}
             submitLabel="Tạo lớp"
             busyLabel="Đang tạo lớp"
             onCancel={closeCreate}

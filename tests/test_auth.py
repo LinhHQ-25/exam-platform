@@ -17,7 +17,9 @@ def login(client, password=STUDENT["password"]):
 
 def auth_header(client):
     client.post("/api/auth/register", json=STUDENT)
-    return {"Authorization": f"Bearer {login(client).json()['access_token']}"}
+    token = login(client).json()["access_token"]
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def test_register_hides_password_and_rejects_duplicate(client):
@@ -31,6 +33,7 @@ def test_login_and_me(client):
     header = auth_header(client)
     assert client.get("/api/auth/me", headers=header).json()["email"] == STUDENT["email"]
     assert login(client, "sai-mat-khau").status_code == 401
+    client.cookies.clear()
     assert client.get("/api/auth/me").status_code == 401
 
 

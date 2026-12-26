@@ -85,6 +85,9 @@ export default function LoginPage() {
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password}
         />
+        <Link className="auth-forgot" to="/quen-mat-khau">
+          Quên mật khẩu?
+        </Link>
 
         <Button type="submit" block loading={submitting}>
           {submitting ? "Đang đăng nhập" : "Đăng nhập"}

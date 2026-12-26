@@ -1,0 +1,26 @@
+{
+ "name": "D-FINE-N giám sát phòng thi",
+ "version": "gốc",
+ "trained": false,
+ "input": 416,
+ "classes": [
+  "person",
+  "phone",
+  "book"
+ ],
+ "thresholds": {
+  "person": 0.5,
+  "phone": 0.5,
+  "book": 0.55
+ },
+ "min_area": {
+  "person": 0.04,
+  "phone": 0.004,
+  "book": 0.015
+ },
+ "bytes": 15381498,
+ "sha256": "36fe363a52e412f99c03bd843e794fd5f970d2d15bab381effd48bee910ee121",
+ "data": null,
+ "metrics": null,
+ "own_photos": {}
+}

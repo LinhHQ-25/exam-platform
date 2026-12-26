@@ -1,42 +1,90 @@
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import api, migrations, samples, static
 from app import models  # noqa: F401  (đăng ký các bảng với Base)
-from app import migrations
-from app.database import Base, engine
-from app.routers import auth, classes
+from app.database import SessionLocal, engine
+from app.middleware import SecurityMiddleware
+from app.realtime import Bridge, hub
+from app.routers import (
+    appeals,
+    assignments,
+    attempts,
+    auth,
+    classes,
+    courses,
+    documents,
+    exams,
+    integrity,
+    live,
+    notices,
+    questions,
+    review,
+    site,
+)
+from app.worker import Worker
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
     migrations.upgrade(engine)
+    with SessionLocal() as db:
+        try:
+            samples.seed(db)
+        except IntegrityError:
+            db.rollback()  # tiến trình khác vừa nạp xong
+    bridge = Bridge(engine, hub) if engine.dialect.name == "postgresql" else None
+    if bridge:
+        bridge.start()
+    worker = Worker(SessionLocal) if os.environ.get("DISABLE_WORKER") != "1" else None
+    if worker:
+        worker.start()
     yield
+    if worker:
+        worker.stop()
+    if bridge:
+        bridge.stop()
 
 
-app = FastAPI(title="Exam Platform", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
-app.include_router(auth.router, prefix="/api")
-app.include_router(classes.router, prefix="/api")
+# Trang tài liệu API nạp mã từ CDN bên ngoài, nên mặc định chỉ mở khi chạy trên máy (không đặt DATABASE_URL).
+SHOW_DOCS = os.environ.get("API_DOCS", "0" if os.environ.get("DATABASE_URL") else "1") == "1"
+app = FastAPI(
+    title="Exam Platform",
+    lifespan=lifespan,
+    docs_url="/api/docs" if SHOW_DOCS else None,
+    redoc_url=None,
+    openapi_url="/api/openapi.json" if SHOW_DOCS else None,
+)
+app.add_middleware(SecurityMiddleware)
+api.install(app)
+for module in (auth, site, classes, courses, questions, exams, assignments, attempts, appeals, integrity, documents, review, notices, live):
+    app.include_router(module.router, prefix="/api", responses=api.ERRORS)
 
 
-@app.get("/api/health/db", tags=["Hệ thống"])
+class Health(BaseModel):
+    status: str
+
+
+@app.get("/api/health", tags=["Hệ thống"], response_model=Health)
+async def alive():
+    """Tiến trình còn sống. Không đi qua hàng chờ, nên máy đang bận vẫn trả lời được và không bị khởi động lại oan."""
+    return Health(status="ok")
+
+
+@app.get("/api/health/db", tags=["Hệ thống"], response_model=Health)
 def database_health():
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
-    return {"database": "ok"}
-
-
-if (FRONTEND_DIR / "assets").is_dir():
-    app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
+    return Health(status="ok")
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -45,8 +93,11 @@ async def serve_frontend(request: Request, exc: StarletteHTTPException):
     path = request.url.path
     index = FRONTEND_DIR / "index.html"
     if exc.status_code == 404 and request.method == "GET" and not path.startswith("/api") and index.is_file():
-        file = (FRONTEND_DIR / path.lstrip("/")).resolve()
-        if file.is_file() and FRONTEND_DIR in file.parents:
-            return FileResponse(file)
-        return FileResponse(index)
-    return await http_exception_handler(request, exc)
+        file = static.find(FRONTEND_DIR, path)
+        if file is not None:
+            return static.respond(request, file)
+        # Đường dẫn trang không có phần mở rộng. Thiếu ảnh hay mô hình thì phải báo 404 thật,
+        # để giao diện biết mà chuyển sang nguồn dự phòng.
+        if not Path(path).suffix:
+            return static.respond(request, index)
+    return await api.on_http_error(request, exc)

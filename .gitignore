@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Dữ liệu sinh ra trên máy, không đưa lên GitHub
+/du-lieu-mo-phong/
+/sao-luu/
+/frontend/public/mediapipe/
+/mo-hinh-giam-sat.zip
+# Ảnh webcam cá nhân dùng để thử mô hình không bao giờ được đưa lên
+/ml/**/anh-cua-toi/
+

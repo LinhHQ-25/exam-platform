@@ -2,12 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { subjectStyle } from "../components/ElementTile";
+import PageLoading from "../components/PageLoading";
 import Wordmark from "../components/Wordmark";
-import { findSet, subjectOf, type QuestionSet } from "../data/library";
+import Spread, { bucketOf } from "../components/home/Spread";
+import { LETTERS, reviewApi, siteApi, type SampleDetail, type SampleResult } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
+import { useLoad } from "../useLoad";
 import NotFoundPage from "./NotFound";
 
-const LETTERS = ["A", "B", "C", "D"];
+type Picks = number[][];
+
+type PracticeSet = Pick<SampleDetail, "title" | "course" | "minutes" | "questions"> & {
+  /** Có khi đây là đề mẫu công khai: nộp xong thì xem được phổ điểm của mọi người. */
+  slug?: string;
+};
 
 function formatScore(correct: number, total: number): string {
   const score = Math.round((correct / total) * 100) / 10;
@@ -19,10 +27,41 @@ function formatClock(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function Results({ set, answers, onRestart }: { set: QuestionSet; answers: (number | null)[]; onRestart: () => void }) {
-  const correct = set.questions.filter((question, index) => answers[index] === question.answer).length;
+function same(a: number[], b: number[]): boolean {
+  return a.length === b.length && [...a].sort().every((value, index) => value === [...b].sort()[index]);
+}
+
+function lettersOf(indexes: number[]): string {
+  return [...indexes].sort().map((index) => LETTERS[index]).join(", ");
+}
+
+function Results({
+  set,
+  picks,
+  graded,
+  onRestart,
+  exitTo,
+  exitLabel,
+}: {
+  set: PracticeSet;
+  picks: Picks;
+  graded: boolean;
+  onRestart: () => void;
+  exitTo: string;
+  exitLabel: string;
+}) {
+  const correct = set.questions.filter((question, index) => same(picks[index], question.answers)).length;
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [result, setResult] = useState<SampleResult | null>(null);
   useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => {
+    if (!set.slug || !graded) return;
+    siteApi
+      .finish(set.slug, { picks: Object.fromEntries(picks.map((value, index) => [index, value])) })
+      .then(setResult)
+      .catch(() => undefined); // Không có phổ điểm thì vẫn xem được kết quả.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="results">
@@ -38,17 +77,15 @@ function Results({ set, answers, onRestart }: { set: QuestionSet; answers: (numb
             Bạn đúng {correct}/{set.questions.length} câu
           </h1>
           <p className="page-intro">
-            Điểm quy đổi thang 10: {formatScore(correct, set.questions.length)}. Kết quả lần này chưa được lưu lại.
+            Điểm quy đổi thang 10: {formatScore(correct, set.questions.length)}. {set.slug && graded ? "Chỉ điểm số được lưu, không kèm tên hay địa chỉ của bạn." : "Lượt ôn này không được lưu lại."}
           </p>
+          {result && <Spread mine={bucketOf(Number(result.score10))} counts={result.spread} />}
           <div className="results-actions">
             <button type="button" className="btn btn-primary" onClick={onRestart}>
               Làm lại
             </button>
-            <Link className="btn btn-secondary" to={`/de/${set.id}`}>
-              Về trang đề
-            </Link>
-            <Link className="btn btn-quiet" to="/thu-vien">
-              Tìm đề khác
+            <Link className="btn btn-secondary" to={exitTo}>
+              {exitLabel}
             </Link>
           </div>
         </div>
@@ -56,23 +93,19 @@ function Results({ set, answers, onRestart }: { set: QuestionSet; answers: (numb
 
       <ol className="review">
         {set.questions.map((question, index) => {
-          const chosen = answers[index];
-          const isCorrect = chosen === question.answer;
+          const chosen = picks[index];
+          const isCorrect = same(chosen, question.answers);
           return (
             <li key={index} className={isCorrect ? "review-item is-correct" : "review-item is-wrong"}>
               <p className="review-question">
-                <span className="review-badge">{isCorrect ? "Đúng" : chosen === null ? "Bỏ trống" : "Sai"}</span>
+                <span className="review-badge">{isCorrect ? "Đúng" : chosen.length === 0 ? "Bỏ trống" : "Sai"}</span>
                 Câu {index + 1}. {question.text}
               </p>
               <p className="review-answer">
-                {chosen !== null && !isCorrect && (
-                  <>
-                    Bạn chọn {LETTERS[chosen]}. {question.options[chosen]}.{" "}
-                  </>
-                )}
-                Đáp án đúng: {LETTERS[question.answer]}. {question.options[question.answer]}
+                {chosen.length > 0 && !isCorrect && <>Bạn chọn {lettersOf(chosen)}. </>}
+                Đáp án đúng: {question.answers.map((answer) => `${LETTERS[answer]}. ${question.options[answer]}`).join("; ")}
               </p>
-              <p className="review-explanation">{question.explanation}</p>
+              {question.explanation && <p className="review-explanation">{question.explanation}</p>}
             </li>
           );
         })}
@@ -81,28 +114,35 @@ function Results({ set, answers, onRestart }: { set: QuestionSet; answers: (numb
   );
 }
 
-export default function PracticePage() {
-  const { id, mode } = useParams();
-  const set = findSet(id);
+export function PracticeRunner({
+  set,
+  mode,
+  exitTo,
+  exitLabel,
+}: {
+  set: PracticeSet;
+  mode: "on-tap" | "kiem-tra";
+  exitTo: string;
+  exitLabel: string;
+}) {
   const isExam = mode === "kiem-tra";
-  useDocumentTitle(set ? `${isExam ? "Kiểm tra" : "Ôn tập"}: ${set.title}` : "Không tìm thấy đề");
-
-  const total = set?.questions.length ?? 0;
+  useDocumentTitle(`${isExam ? "Làm thử" : "Ôn tập"}: ${set.title}`);
+  const total = set.questions.length;
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>(() => Array(total).fill(null));
+  const [picks, setPicks] = useState<Picks>(() => set.questions.map(() => []));
   const [checked, setChecked] = useState<boolean[]>(() => Array(total).fill(false));
   const [finished, setFinished] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState((set?.minutes ?? 0) * 60);
+  const [secondsLeft, setSecondsLeft] = useState(set.minutes * 60);
   const questionRef = useRef<HTMLHeadingElement>(null);
 
   const restart = useCallback(() => {
     setIndex(0);
-    setAnswers(Array(total).fill(null));
+    setPicks(set.questions.map(() => []));
     setChecked(Array(total).fill(false));
     setFinished(false);
     setConfirming(false);
-    setSecondsLeft((set?.minutes ?? 0) * 60);
+    setSecondsLeft(set.minutes * 60);
   }, [set, total]);
 
   useEffect(() => {
@@ -119,13 +159,25 @@ export default function PracticePage() {
     return () => window.clearInterval(timer);
   }, [isExam, finished]);
 
+  const question = set.questions[index];
+  const multiple = question.answers.length > 1;
   const isChecked = checked[index];
+  const chosen = picks[index];
+
   const choose = useCallback(
     (choice: number) => {
       if (!isExam && checked[index]) return;
-      setAnswers((current) => current.map((value, i) => (i === index ? choice : value)));
+      if (choice >= set.questions[index].options.length) return;
+      const many = set.questions[index].answers.length > 1;
+      setPicks((current) =>
+        current.map((value, i) => {
+          if (i !== index) return value;
+          if (!many) return [choice];
+          return value.includes(choice) ? value.filter((item) => item !== choice) : [...value, choice];
+        }),
+      );
     },
-    [checked, index, isExam],
+    [checked, index, isExam, set],
   );
 
   function goTo(next: number) {
@@ -136,7 +188,7 @@ export default function PracticePage() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (finished || event.target instanceof HTMLInputElement) return;
+      if (finished || event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey) return;
       const position = LETTERS.indexOf(event.key.toUpperCase());
       if (position >= 0) choose(position);
     }
@@ -144,11 +196,8 @@ export default function PracticePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [choose, finished]);
 
-  if (!set) return <NotFoundPage />;
-  const subject = subjectOf(set.subjectId);
-  const question = set.questions[index];
-  const chosen = answers[index];
-  const unanswered = answers.filter((value) => value === null).length;
+  const unanswered = picks.filter((value) => value.length === 0).length;
+  const isRight = same(chosen, question.answers);
 
   function submit() {
     if (unanswered > 0 && !confirming) {
@@ -159,19 +208,19 @@ export default function PracticePage() {
   }
 
   function optionState(choice: number): string {
-    if (isExam || !isChecked) return chosen === choice ? "is-selected" : "";
-    if (choice === question.answer) return "is-correct";
-    if (choice === chosen) return "is-wrong";
+    if (isExam || !isChecked) return chosen.includes(choice) ? "is-selected" : "";
+    if (question.answers.includes(choice)) return "is-correct";
+    if (chosen.includes(choice)) return "is-wrong";
     return "is-muted";
   }
 
   return (
-    <div className="practice" style={subjectStyle(subject)}>
+    <div className="practice" style={subjectStyle({ name: set.course })}>
       <header className="practice-top">
         <div className="container practice-top-inner">
           <Wordmark />
           <div className="practice-title">
-            <span>{isExam ? "Làm như bài kiểm tra" : "Ôn tập từng câu"}</span>
+            <span>{isExam ? "Làm như bài thi" : "Ôn tập từng câu"}</span>
             <strong>{set.title}</strong>
           </div>
           {isExam && !finished && (
@@ -180,7 +229,7 @@ export default function PracticePage() {
               Còn {formatClock(secondsLeft)}
             </span>
           )}
-          <Link className="btn btn-quiet btn-small" to={`/de/${set.id}`}>
+          <Link className="btn btn-quiet btn-small" to={exitTo}>
             Thoát
           </Link>
         </div>
@@ -188,25 +237,26 @@ export default function PracticePage() {
 
       <main className="container practice-main" id="noi-dung">
         {finished ? (
-          <Results set={set} answers={answers} onRestart={restart} />
+          <Results set={set} picks={picks} graded={isExam} onRestart={restart} exitTo={exitTo} exitLabel={exitLabel} />
         ) : (
           <div className="practice-layout">
             <section className="question-sheet" aria-labelledby="question-text">
               <p className="question-count">
                 Câu {index + 1} / {total}
+                {multiple && <span className="question-multi">Chọn tất cả đáp án đúng</span>}
               </p>
               <h1 id="question-text" className="question-text" tabIndex={-1} ref={questionRef}>
                 {question.text}
               </h1>
 
-              <div className="options" role="radiogroup" aria-labelledby="question-text">
+              <div className="options" role={multiple ? "group" : "radiogroup"} aria-labelledby="question-text">
                 {question.options.map((option, choice) => (
                   <button
                     key={choice}
                     type="button"
-                    role="radio"
-                    aria-checked={chosen === choice}
-                    className={`option ${optionState(choice)}`}
+                    role={multiple ? "checkbox" : "radio"}
+                    aria-checked={chosen.includes(choice)}
+                    className={`option ${multiple ? "option-multi" : ""} ${optionState(choice)}`}
                     onClick={() => choose(choice)}
                     disabled={!isExam && isChecked}
                   >
@@ -217,11 +267,11 @@ export default function PracticePage() {
               </div>
 
               {!isExam && isChecked && (
-                <div className={chosen === question.answer ? "feedback is-correct" : "feedback is-wrong"} role="status">
+                <div className={isRight ? "feedback is-correct" : "feedback is-wrong"} role="status">
                   <p className="feedback-title">
-                    {chosen === question.answer ? "Chính xác" : `Chưa đúng. Đáp án đúng là ${LETTERS[question.answer]}`}
+                    {isRight ? "Chính xác" : `Chưa đúng. Đáp án đúng là ${lettersOf(question.answers)}`}
                   </p>
-                  <p>{question.explanation}</p>
+                  {question.explanation && <p>{question.explanation}</p>}
                 </div>
               )}
 
@@ -233,7 +283,7 @@ export default function PracticePage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={chosen === null}
+                    disabled={chosen.length === 0}
                     onClick={() => setChecked((current) => current.map((value, i) => (i === index ? true : value)))}
                   >
                     Kiểm tra đáp án
@@ -248,32 +298,32 @@ export default function PracticePage() {
                   </button>
                 )}
               </div>
-              <p className="keyboard-hint">Mẹo: bấm phím A, B, C, D để chọn nhanh.</p>
+              <p className="keyboard-hint">Phím tắt: A, B, C, D để chọn đáp án.</p>
             </section>
 
             <aside className="answer-panel" aria-label="Danh sách câu">
               <p className="answer-panel-title">Phiếu trả lời</p>
               <ol className="answer-grid">
                 {set.questions.map((item, i) => {
-                  const state =
-                    answers[i] === null
-                      ? ""
-                      : !isExam && checked[i]
-                        ? answers[i] === item.answer
-                          ? "is-correct"
-                          : "is-wrong"
-                        : "is-answered";
+                  const done = picks[i].length > 0;
+                  const state = !done
+                    ? ""
+                    : !isExam && checked[i]
+                      ? same(picks[i], item.answers)
+                        ? "is-correct"
+                        : "is-wrong"
+                      : "is-answered";
                   return (
                     <li key={i}>
                       <button
                         type="button"
                         className={`answer-cell ${state} ${i === index ? "is-current" : ""}`}
                         onClick={() => goTo(i)}
-                        aria-label={`Câu ${i + 1}${answers[i] !== null ? `, đã chọn ${LETTERS[answers[i]!]}` : ", chưa làm"}`}
+                        aria-label={`Câu ${i + 1}${done ? `, đã chọn ${lettersOf(picks[i])}` : ", chưa làm"}`}
                         aria-current={i === index ? "step" : undefined}
                       >
                         <span>{i + 1}</span>
-                        <em>{answers[i] !== null ? LETTERS[answers[i]!] : ""}</em>
+                        <em>{done ? lettersOf(picks[i]).replace(/, /g, "") : ""}</em>
                       </button>
                     </li>
                   );
@@ -300,4 +350,38 @@ export default function PracticePage() {
       </main>
     </div>
   );
+}
+
+export function DemoPracticePage() {
+  const { id, mode } = useParams();
+  const { data: set, loading } = useLoad(() => siteApi.sample(id ?? ""), [id]);
+  if (mode !== "on-tap" && mode !== "kiem-tra") return <NotFoundPage />;
+  if (loading) return <PageLoading />;
+  if (!set) return <NotFoundPage />;
+  return <PracticeRunner key={`${set.slug}-${mode}`} set={set} mode={mode} exitTo="/thi-thu" exitLabel="Về trang thi thử" />;
+}
+
+export function ReviewPracticePage() {
+  const { id, mode } = useParams();
+  const assignmentId = Number(id);
+  const { data, error, loading } = useLoad(() => reviewApi.get(assignmentId), [assignmentId]);
+  if (mode !== "on-tap" && mode !== "kiem-tra") return <NotFoundPage />;
+  if (loading) return <PageLoading />;
+  if (error || !data) return <NotFoundPage />;
+  const questions = data.questions
+    .filter((question) => question.kind !== "essay" && question.choices.length > 1)
+    .map((question) => ({
+      text: question.content,
+      options: question.choices.map((choice) => choice.content),
+      answers: question.choices.flatMap((choice, index) => (choice.is_correct ? [index] : [])),
+      explanation: question.explanation,
+    }));
+  if (questions.length === 0) return <NotFoundPage />;
+  const set: PracticeSet = {
+    title: data.title,
+    course: data.course_name ?? data.class_name,
+    minutes: Math.max(5, Math.round(questions.length * 1.2)),
+    questions,
+  };
+  return <PracticeRunner key={`${data.assignment_id}-${mode}`} set={set} mode={mode} exitTo="/on-tap" exitLabel="Về danh sách ôn tập" />;
 }

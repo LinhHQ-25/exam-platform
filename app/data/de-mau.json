@@ -1,0 +1,268 @@
+[
+ {
+  "slug": "co-so-du-lieu",
+  "title": "Ôn tập giữa kỳ Cơ sở dữ liệu",
+  "course": "Cơ sở dữ liệu",
+  "symbol": "CSDL",
+  "description": "Khoá, SQL, phép kết nối, chuẩn hoá và giao tác.",
+  "minutes": 10,
+  "questions": [
+   {
+    "text": "Khoá chính của một quan hệ có tính chất nào sau đây?",
+    "options": [
+     "Có thể nhận giá trị rỗng",
+     "Xác định duy nhất mỗi bộ và không được rỗng",
+     "Luôn gồm từ hai thuộc tính trở lên",
+     "Bắt buộc phải có kiểu số"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Khoá chính xác định duy nhất mỗi bộ, nên không được trùng và không được rỗng."
+   },
+   {
+    "text": "Câu lệnh nào xoá cả dữ liệu lẫn cấu trúc của bảng khỏi cơ sở dữ liệu?",
+    "options": [
+     "DELETE FROM",
+     "TRUNCATE TABLE",
+     "DROP TABLE",
+     "ALTER TABLE"
+    ],
+    "answers": [
+     2
+    ],
+    "explanation": "DROP TABLE xoá luôn định nghĩa bảng. DELETE và TRUNCATE chỉ xoá dữ liệu, bảng vẫn còn."
+   },
+   {
+    "text": "Mệnh đề nào dùng để lọc các nhóm sau khi gom nhóm bằng GROUP BY?",
+    "options": [
+     "WHERE",
+     "HAVING",
+     "ORDER BY",
+     "DISTINCT"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "WHERE lọc từng dòng trước khi gom nhóm, HAVING lọc trên kết quả đã gom nhóm."
+   },
+   {
+    "text": "Những mệnh đề nào được phép dùng hàm gộp như COUNT, SUM?",
+    "options": [
+     "SELECT",
+     "WHERE",
+     "HAVING",
+     "FROM"
+    ],
+    "answers": [
+     0,
+     2
+    ],
+    "explanation": "Hàm gộp dùng trong SELECT và HAVING. WHERE chạy trước khi gom nhóm nên không dùng được hàm gộp."
+   },
+   {
+    "text": "Lược đồ quan hệ đạt dạng chuẩn 3 (3NF) khi nào?",
+    "options": [
+     "Đạt 2NF và không có thuộc tính không khoá phụ thuộc bắc cầu vào khoá",
+     "Mọi thuộc tính đều là thuộc tính khoá",
+     "Không có thuộc tính nào nhận giá trị rỗng",
+     "Quan hệ chỉ có đúng một khoá"
+    ],
+    "answers": [
+     0
+    ],
+    "explanation": "3NF yêu cầu đạt 2NF và loại bỏ phụ thuộc bắc cầu của thuộc tính không khoá vào khoá."
+   },
+   {
+    "text": "Trong tính chất ACID của giao tác, chữ I là viết tắt của gì?",
+    "options": [
+     "Integrity",
+     "Isolation",
+     "Index",
+     "Identity"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Isolation (tính cô lập): các giao tác chạy đồng thời không thấy trạng thái dở dang của nhau."
+   }
+  ]
+ },
+ {
+  "slug": "mang-may-tinh",
+  "title": "Kiểm tra nhanh Mạng máy tính",
+  "course": "Mạng máy tính",
+  "symbol": "Mạng",
+  "description": "Mô hình OSI, TCP/UDP, địa chỉ IP và dịch vụ mạng.",
+  "minutes": 8,
+  "questions": [
+   {
+    "text": "Tầng nào trong mô hình OSI chịu trách nhiệm định tuyến gói tin giữa các mạng?",
+    "options": [
+     "Tầng liên kết dữ liệu",
+     "Tầng mạng",
+     "Tầng giao vận",
+     "Tầng phiên"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Tầng mạng (tầng 3) chọn đường đi cho gói tin, ví dụ giao thức IP và các bộ định tuyến."
+   },
+   {
+    "text": "Giao thức nào hướng kết nối và bảo đảm dữ liệu tới nơi đúng thứ tự?",
+    "options": [
+     "UDP",
+     "IP",
+     "TCP",
+     "ICMP"
+    ],
+    "answers": [
+     2
+    ],
+    "explanation": "TCP thiết lập kết nối, đánh số thứ tự và gửi lại gói bị mất. UDP không làm những việc này."
+   },
+   {
+    "text": "Cổng mặc định của HTTPS là cổng nào?",
+    "options": [
+     "80",
+     "21",
+     "443",
+     "25"
+    ],
+    "answers": [
+     2
+    ],
+    "explanation": "HTTPS dùng cổng 443, HTTP dùng 80, FTP dùng 21, SMTP dùng 25."
+   },
+   {
+    "text": "Một địa chỉ IPv4 dài bao nhiêu bit?",
+    "options": [
+     "16 bit",
+     "32 bit",
+     "64 bit",
+     "128 bit"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "IPv4 gồm 32 bit, viết thành 4 số thập phân. IPv6 dài 128 bit."
+   },
+   {
+    "text": "Mặt nạ mạng /24 viết dạng thập phân là gì?",
+    "options": [
+     "255.255.0.0",
+     "255.255.255.0",
+     "255.0.0.0",
+     "255.255.255.128"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "/24 nghĩa là 24 bit đầu bằng 1, tức 255.255.255.0."
+   },
+   {
+    "text": "Dịch vụ DNS dùng để làm gì?",
+    "options": [
+     "Cấp phát địa chỉ IP tự động cho máy trạm",
+     "Phân giải tên miền thành địa chỉ IP",
+     "Mã hoá dữ liệu trên đường truyền",
+     "Định tuyến gói tin giữa các mạng"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "DNS đổi tên miền như example.com thành địa chỉ IP. Cấp phát IP tự động là việc của DHCP."
+   }
+  ]
+ },
+ {
+  "slug": "lap-trinh-huong-doi-tuong",
+  "title": "Ôn tập Lập trình hướng đối tượng",
+  "course": "Lập trình hướng đối tượng",
+  "symbol": "OOP",
+  "description": "Đóng gói, kế thừa, đa hình và lớp trừu tượng trong Java.",
+  "minutes": 8,
+  "questions": [
+   {
+    "text": "Tính đóng gói trong lập trình hướng đối tượng là gì?",
+    "options": [
+     "Một lớp kế thừa từ nhiều lớp cha",
+     "Che giấu dữ liệu bên trong, chỉ cho truy cập qua các phương thức",
+     "Một phương thức có nhiều cách thực hiện",
+     "Tạo nhiều đối tượng từ cùng một lớp"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Đóng gói giữ trạng thái của đối tượng ở bên trong và chỉ mở ra qua các phương thức được phép."
+   },
+   {
+    "text": "Trong Java, từ khoá nào dùng để một lớp kế thừa lớp khác?",
+    "options": [
+     "implements",
+     "extends",
+     "inherits",
+     "super"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "extends dùng để kế thừa lớp. implements dùng để cài đặt interface."
+   },
+   {
+    "text": "Nạp chồng phương thức (overloading) là gì?",
+    "options": [
+     "Lớp con viết lại phương thức của lớp cha với cùng chữ kí",
+     "Nhiều phương thức cùng tên nhưng khác danh sách tham số trong cùng một lớp",
+     "Gọi phương thức của lớp cha bằng từ khoá super",
+     "Khai báo phương thức không có thân"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Nạp chồng là cùng tên, khác tham số. Viết lại phương thức của lớp cha với cùng chữ kí là ghi đè."
+   },
+   {
+    "text": "Phát biểu nào đúng về lớp trừu tượng trong Java?",
+    "options": [
+     "Có thể tạo đối tượng trực tiếp bằng new",
+     "Không tạo được đối tượng trực tiếp bằng new",
+     "Không được có phương thức có thân",
+     "Không được có hàm khởi tạo"
+    ],
+    "answers": [
+     1
+    ],
+    "explanation": "Lớp trừu tượng không khởi tạo trực tiếp được, nhưng vẫn có thể có hàm khởi tạo và phương thức có thân."
+   },
+   {
+    "text": "Phạm vi truy cập nào chỉ cho phép dùng bên trong chính lớp đó?",
+    "options": [
+     "public",
+     "protected",
+     "private",
+     "Mặc định (package)"
+    ],
+    "answers": [
+     2
+    ],
+    "explanation": "private giới hạn trong lớp khai báo. protected và mặc định còn mở cho cùng gói hoặc lớp con."
+   },
+   {
+    "text": "Những yếu tố nào tạo nên đa hình lúc chạy trong Java?",
+    "options": [
+     "Lớp con ghi đè phương thức của lớp cha",
+     "Gọi phương thức qua biến có kiểu lớp cha",
+     "Khai báo biến static",
+     "Khai báo hằng bằng final"
+    ],
+    "answers": [
+     0,
+     1
+    ],
+    "explanation": "Khi gọi qua biến kiểu lớp cha, Java chọn phiên bản ghi đè của đối tượng thực tế lúc chạy."
+   }
+  ]
+ }
+]

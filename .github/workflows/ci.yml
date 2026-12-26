@@ -1,0 +1,68 @@
+name: Kiểm thử
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: exam
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: exam_test
+        ports:
+          - "5432:5432"
+        options: --health-cmd "pg_isready -U exam -d exam_test" --health-interval 3s --health-retries 20
+    env:
+      SECRET_KEY: khoa-chi-dung-cho-kiem-thu-tren-ci-0123456789
+      TEACHER_CODE: ma-giang-vien-ci
+      DATABASE_URL: sqlite:///ci.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install --require-hashes -r requirements.lock
+      - name: Kiểm thử trên SQLite
+        run: pytest -q
+      - name: Kiểm thử trên PostgreSQL
+        run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://exam@localhost:5432/exam_test
+      - name: Rà lỗ hổng trong thư viện Python
+        continue-on-error: true
+        run: pip install pip-audit && pip-audit -r requirements.lock --disable-pip
+      - name: Rà mã nguồn Python
+        run: pip install bandit && bandit -q -r app -ll
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Rà lỗ hổng trong thư viện giao diện
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t exam-platform .

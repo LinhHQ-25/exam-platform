@@ -1,22 +1,22 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { api, ApiError, EMAIL_PATTERN, type Role } from "../api";
+import { api, ApiError, EMAIL_PATTERN, STUDENT_CODE_PATTERN, type Role } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout from "../components/AuthLayout";
 import Button from "../components/Button";
 import { PasswordField, TextField } from "../components/Field";
 import { useDocumentTitle } from "../useDocumentTitle";
 
-type FieldName = "full_name" | "email" | "password" | "teacher_code";
+type FieldName = "full_name" | "student_code" | "email" | "password" | "teacher_code";
 type Errors = Partial<Record<FieldName, string>>;
 
 const ROLES: { value: Role; label: string }[] = [
-  { value: "student", label: "Học sinh" },
-  { value: "teacher", label: "Giáo viên" },
+  { value: "student", label: "Sinh viên" },
+  { value: "teacher", label: "Giảng viên" },
 ];
 
-const FIELD_ORDER: FieldName[] = ["full_name", "email", "password", "teacher_code"];
+const FIELD_ORDER: FieldName[] = ["full_name", "student_code", "email", "password", "teacher_code"];
 
 export default function RegisterPage() {
   useDocumentTitle("Đăng ký");
@@ -24,13 +24,14 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const [values, setValues] = useState({ full_name: "", email: "", password: "", teacher_code: "" });
-  const [role, setRole] = useState<Role>(searchParams.get("vai-tro") === "giao-vien" ? "teacher" : "student");
+  const [values, setValues] = useState({ full_name: "", student_code: "", email: "", password: "", teacher_code: "" });
+  const [role, setRole] = useState<Role>(["giang-vien", "giao-vien"].includes(searchParams.get("vai-tro") ?? "") ? "teacher" : "student");
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const refs = {
     full_name: useRef<HTMLInputElement>(null),
+    student_code: useRef<HTMLInputElement>(null),
     email: useRef<HTMLInputElement>(null),
     password: useRef<HTMLInputElement>(null),
     teacher_code: useRef<HTMLInputElement>(null),
@@ -53,10 +54,12 @@ export default function RegisterPage() {
 
     const next: Errors = {};
     if (values.full_name.trim().length < 2) next.full_name = "Nhập họ và tên.";
+    if (role === "student" && !STUDENT_CODE_PATTERN.test(values.student_code.trim()))
+      next.student_code = "Nhập mã số trên thẻ sinh viên, từ 4 đến 20 chữ và số.";
     if (!values.email.trim()) next.email = "Nhập email.";
     else if (!EMAIL_PATTERN.test(values.email.trim())) next.email = "Email chưa đúng định dạng, ví dụ ten@truong.edu.vn.";
     if (values.password.length < 8) next.password = "Mật khẩu cần ít nhất 8 ký tự.";
-    if (role === "teacher" && !values.teacher_code.trim()) next.teacher_code = "Nhập mã giáo viên.";
+    if (role === "teacher" && !values.teacher_code.trim()) next.teacher_code = "Nhập mã giảng viên.";
     if (showErrors(next)) return;
 
     setSubmitting(true);
@@ -67,6 +70,7 @@ export default function RegisterPage() {
           email: values.email.trim(),
           password: values.password,
           role,
+          student_code: role === "student" ? values.student_code.trim() : null,
           teacher_code: role === "teacher" ? values.teacher_code.trim() : null,
         },
       });
@@ -97,7 +101,7 @@ export default function RegisterPage() {
         )}
 
         <fieldset className="segmented">
-          <legend className="field-label">Bạn là</legend>
+          <legend className="field-label">Vai trò</legend>
           <div className="segmented-options">
             {ROLES.map((option) => (
               <label key={option.value} className="segmented-option">
@@ -123,6 +127,18 @@ export default function RegisterPage() {
           onChange={(event) => update("full_name", event.target.value)}
           error={errors.full_name}
         />
+        {role === "student" && (
+          <TextField
+            ref={refs.student_code}
+            label="Mã số sinh viên"
+            name="student_code"
+            autoComplete="off"
+            hint="Giảng viên dùng mã này để đối chiếu danh sách lớp và bảng điểm."
+            value={values.student_code}
+            onChange={(event) => update("student_code", event.target.value)}
+            error={errors.student_code}
+          />
+        )}
         <TextField
           ref={refs.email}
           label="Email"
@@ -147,10 +163,10 @@ export default function RegisterPage() {
         {role === "teacher" && (
           <TextField
             ref={refs.teacher_code}
-            label="Mã giáo viên"
+            label="Mã giảng viên"
             name="teacher_code"
             autoComplete="off"
-            hint="Nhà trường hoặc quản trị viên cấp mã này cho giáo viên."
+            hint="Khoa hoặc quản trị viên hệ thống cấp mã này để xác nhận bạn là giảng viên."
             value={values.teacher_code}
             onChange={(event) => update("teacher_code", event.target.value)}
             error={errors.teacher_code}

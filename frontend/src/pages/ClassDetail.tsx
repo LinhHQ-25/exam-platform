@@ -1,96 +1,34 @@
+import { UserMinus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { ApiError } from "../api";
 import { useAuth } from "../auth";
-import Button from "../components/Button";
 import CopyButton from "../components/CopyButton";
-import { subjectStyle } from "../components/ElementTile";
+import AssignmentList from "../components/AssignmentList";
+import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
-import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
-import { classesApi, formatDay, formatSchoolYear, inviteLink, type ClassDetail, type Member } from "../classes";
-import { subjectOf } from "../data/library";
+import { classesApi, formatDay, inviteLink, termText, type ClassDetail, type Member } from "../classes";
+import { assignmentsApi } from "../lms";
 import { normalize } from "../text";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 import { ClassForm } from "./Classes";
+import Confirm from "../components/Confirm";
 
-type Tab = "hoc-sinh" | "bai-tap" | "cai-dat";
+type Tab = "sinh-vien" | "bai-tap" | "cai-dat";
 
-function Confirm({
-  open,
-  title,
-  children,
-  action,
-  busyLabel,
-  danger = false,
-  onConfirm,
-  onClose,
-}: {
-  open: boolean;
-  title: string;
-  children: React.ReactNode;
-  action: string;
-  busyLabel: string;
-  danger?: boolean;
-  onConfirm: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <Modal
-      open={open}
-      title={title}
-      onClose={() => {
-        setError("");
-        onClose();
-      }}
-    >
-      <div className="confirm-body">{children}</div>
-      {error && (
-        <div className="alert alert-danger" role="alert">
-          {error}
-        </div>
-      )}
-      <div className="form-actions form-actions-end">
-        <button type="button" className="btn btn-quiet" onClick={onClose}>
-          Huỷ
-        </button>
-        <Button
-          type="button"
-          className={danger ? "btn-danger" : ""}
-          loading={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              await onConfirm();
-            } catch (caught) {
-              setError(caught instanceof ApiError ? caught.message : "Không thực hiện được. Thử lại.");
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? busyLabel : action}
-        </Button>
-      </div>
-    </Modal>
-  );
-}
 
 function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (member: Member) => void }) {
   const [query, setQuery] = useState("");
   const members = detail.members.filter((member) =>
-    normalize(`${member.full_name} ${member.email ?? ""}`).includes(normalize(query)),
+    normalize(`${member.full_name} ${member.email ?? ""} ${member.student_code ?? ""}`).includes(normalize(query)),
   );
 
   if (detail.members.length === 0) {
     return (
-      <EmptyState title="Lớp chưa có học sinh">
-        Gửi mã <strong>{detail.code}</strong> hoặc đường dẫn mời cho học sinh. Các em đăng nhập, nhập mã là vào lớp.
+      <EmptyState title="Lớp chưa có sinh viên">
+        Gửi mã <strong>{detail.code}</strong> hoặc đường dẫn mời cho sinh viên. Sinh viên đăng nhập và nhập mã để tham gia lớp.
       </EmptyState>
     );
   }
@@ -99,22 +37,25 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
     <div className="roster">
       <div className="roster-tools">
         <label className="roster-search">
-          <span className="sr-only">Tìm học sinh</span>
+          <span className="sr-only">Tìm sinh viên</span>
           <input
             type="search"
             className="input"
-            placeholder="Tìm theo tên hoặc email"
+            placeholder="Tìm theo tên, mã số hoặc email"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <span className="roster-count">{members.length} học sinh</span>
+        <span className="roster-count">{members.length} sinh viên</span>
       </div>
       <table className="table">
         <thead>
           <tr>
             <th scope="col" className="col-number">
               STT
+            </th>
+            <th scope="col" className="col-code">
+              MSSV
             </th>
             <th scope="col">Họ và tên</th>
             <th scope="col" className="col-email">
@@ -132,15 +73,27 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
           {members.map((member, index) => (
             <tr key={member.id}>
               <td className="col-number">{index + 1}</td>
+              <td className="col-code">{member.student_code || <span className="muted">Chưa khai</span>}</td>
               <td>
-                <span className="roster-name">{member.full_name}</span>
-                <span className="roster-email-mobile">{member.email}</span>
+                <span className="person">
+                  <Avatar name={member.full_name} />
+                  <span className="person-text">
+                    <span className="roster-name">{member.full_name}</span>
+                    <span className="roster-email-mobile">{member.student_code || member.email}</span>
+                  </span>
+                </span>
               </td>
               <td className="col-email">{member.email}</td>
               <td className="col-date">{formatDay(member.joined_at)}</td>
               <td className="col-action">
-                <button type="button" className="btn btn-quiet btn-small btn-quiet-danger" onClick={() => onRemove(member)}>
-                  Xoá khỏi lớp
+                <button
+                  type="button"
+                  className="icon-button icon-button-danger"
+                  onClick={() => onRemove(member)}
+                  aria-label={`Xoá ${member.full_name} khỏi lớp`}
+                  title="Xoá khỏi lớp"
+                >
+                  <UserMinus className="ic" aria-hidden="true" />
                   <span className="sr-only"> {member.full_name}</span>
                 </button>
               </td>
@@ -148,9 +101,36 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
           ))}
         </tbody>
       </table>
-      {members.length === 0 && <p className="roster-empty">Không có học sinh nào khớp với \u201c{query}\u201d.</p>}
+      {members.length === 0 && <p className="roster-empty">Không có sinh viên nào khớp với “{query}”.</p>}
     </div>
   );
+}
+
+function ClassAssignments({ classId, isOwner }: { classId: number; isOwner: boolean }) {
+  const { data, error, loading, reload } = useLoad(() => assignmentsApi.list(classId), [classId]);
+  if (loading && !data) return <PageLoading inline />;
+  if (error)
+    return (
+      <div className="alert alert-danger" role="alert">
+        {error.message}{" "}
+        <button type="button" className="text-button" onClick={() => void reload()}>
+          Thử lại
+        </button>
+      </div>
+    );
+  if (!data || data.length === 0)
+    return (
+      <EmptyState title={isOwner ? "Chưa giao bài nào cho lớp này" : "Chưa có bài nào được giao"}>
+        {isOwner ? (
+          <>
+            Mở một đề trong mục <Link to="/de-thi">Đề thi</Link> rồi bấm Giao cho lớp.
+          </>
+        ) : (
+          "Bài được giao sẽ hiển thị tại đây kèm thời gian mở và đóng."
+        )}
+      </EmptyState>
+    );
+  return <AssignmentList items={data} teacher={isOwner} hideClass />;
 }
 
 export default function ClassDetailPage() {
@@ -159,7 +139,7 @@ export default function ClassDetailPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>("hoc-sinh");
+  const [tab, setTab] = useState<Tab>("sinh-vien");
   const [confirm, setConfirm] = useState<"code" | "delete" | "leave" | Member | null>(null);
   const [saved, setSaved] = useState(false);
   const { data, setData, error, loading, reload } = useLoad(() => classesApi.get(classId), [classId]);
@@ -185,48 +165,46 @@ export default function ClassDetailPage() {
   }
 
   const isOwner = data.code !== null;
-  const subject = subjectOf(data.subject_id);
   const justCreated = params.get("moi") === "1";
   const removing = confirm && typeof confirm === "object" ? confirm : null;
 
   const tabs: { id: Tab; label: string }[] = isOwner
     ? [
-        { id: "hoc-sinh", label: `Học sinh (${data.student_count})` },
+        { id: "sinh-vien", label: `Sinh viên (${data.student_count})` },
         { id: "bai-tap", label: "Bài đã giao" },
         { id: "cai-dat", label: "Cài đặt lớp" },
       ]
     : [
         { id: "bai-tap", label: "Bài được giao" },
-        { id: "hoc-sinh", label: `Bạn cùng lớp (${data.student_count})` },
+        { id: "sinh-vien", label: `Bạn cùng lớp (${data.student_count})` },
       ];
   const activeTab = tabs.some((item) => item.id === tab) ? tab : tabs[0].id;
 
   return (
     <div className="page page-wide">
       <nav className="breadcrumb" aria-label="Vị trí">
-        <Link to="/lop-hoc">Lớp học</Link>
+        <Link to="/lop-hoc">Lớp học phần</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{data.name}</span>
       </nav>
 
       {justCreated && (
         <div className="alert alert-success alert-dismissible" role="status">
-          <span>Đã tạo lớp {data.name}. Gửi mã lớp bên dưới cho học sinh để các em tự vào lớp.</span>
+          <span>Đã tạo lớp {data.name}. Gửi mã lớp bên dưới cho sinh viên để tự vào lớp.</span>
           <button type="button" className="text-button" onClick={() => setParams({}, { replace: true })}>
             Ẩn
           </button>
         </div>
       )}
 
-      <header className="class-hero" style={subjectStyle(subject)}>
-        <div className="class-hero-cover" aria-hidden="true" />
+      <header className="class-hero">
         <div className="class-hero-text">
           <p className="class-hero-subject">
-            {subject.name}, khối {data.grade}, năm học {formatSchoolYear(data.school_year)}
+            {data.course_name ?? "Chưa gắn học phần"}, {termText(data).toLowerCase()}
           </p>
           <h1 className="page-title">Lớp {data.name}</h1>
           <p className="page-intro">
-            {isOwner ? `${data.student_count} học sinh` : `Giáo viên ${data.teacher_name}`}
+            {isOwner ? `${data.student_count} sinh viên` : `Giảng viên ${data.teacher_name}`}
           </p>
         </div>
         {isOwner ? (
@@ -270,16 +248,14 @@ export default function ClassDetailPage() {
       </div>
 
       <section className="tab-panel" role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
-        {activeTab === "hoc-sinh" &&
+        {activeTab === "sinh-vien" &&
           (isOwner ? (
             <StudentsTab detail={data} onRemove={(member) => setConfirm(member)} />
           ) : (
             <ul className="classmates">
               {data.members.map((member) => (
                 <li key={member.id} className={member.id === user.id ? "is-me" : ""}>
-                  <span className="avatar avatar-small" aria-hidden="true">
-                    {member.full_name.trim().split(/\s+/).pop()?.charAt(0)}
-                  </span>
+                  <Avatar name={member.full_name} size={26} />
                   {member.full_name}
                   {member.id === user.id && <span className="me-tag">Bạn</span>}
                 </li>
@@ -287,13 +263,7 @@ export default function ClassDetailPage() {
             </ul>
           ))}
 
-        {activeTab === "bai-tap" && (
-          <EmptyState title={isOwner ? "Chưa giao bài nào cho lớp này" : "Chưa có bài nào được giao"}>
-            {isOwner
-              ? "Mục Giao bài đang được xây dựng. Khi xong, bài bạn giao cho lớp sẽ hiện ở đây kèm số học sinh đã nộp."
-              : "Khi giáo viên giao bài kiểm tra hoặc bài tập, bài sẽ hiện ở đây kèm hạn nộp."}
-          </EmptyState>
-        )}
+        {activeTab === "bai-tap" && <ClassAssignments classId={data.id} isOwner={isOwner} />}
 
         {activeTab === "cai-dat" && isOwner && (
           <div className="settings">
@@ -303,7 +273,7 @@ export default function ClassDetailPage() {
               </h2>
               <ClassForm
                 key={data.id}
-                initial={{ name: data.name, subject_id: data.subject_id, grade: data.grade, school_year: data.school_year }}
+                initial={{ name: data.name, course_id: data.course_id, term: data.term, school_year: data.school_year }}
                 submitLabel="Lưu thay đổi"
                 busyLabel="Đang lưu"
                 onSubmit={async (values) => {
@@ -319,7 +289,7 @@ export default function ClassDetailPage() {
               <h2 id="xoa-lop" className="section-title">
                 Xoá lớp
               </h2>
-              <p>Học sinh sẽ không còn thấy lớp này. Thao tác này không hoàn tác được.</p>
+              <p>Sinh viên sẽ không còn thấy lớp này. Thao tác này không hoàn tác được.</p>
               <button type="button" className="btn btn-danger-outline" onClick={() => setConfirm("delete")}>
                 Xoá lớp {data.name}
               </button>
@@ -339,12 +309,12 @@ export default function ClassDetailPage() {
           setConfirm(null);
         }}
       >
-        Mã {data.code} sẽ không dùng được nữa. Học sinh đã trong lớp vẫn ở lại lớp.
+        Mã {data.code} sẽ không dùng được nữa. Sinh viên đã trong lớp vẫn ở lại lớp.
       </Confirm>
 
       <Confirm
         open={removing !== null}
-        title="Xoá học sinh khỏi lớp?"
+        title="Xoá sinh viên khỏi lớp?"
         action="Xoá khỏi lớp"
         busyLabel="Đang xoá"
         danger
@@ -356,7 +326,7 @@ export default function ClassDetailPage() {
           await reload();
         }}
       >
-        {removing?.full_name} sẽ không còn thấy lớp {data.name}. Em có thể vào lại nếu có mã lớp.
+        {removing?.full_name} sẽ không còn thấy lớp {data.name}. Sinh viên vào lại được nếu có mã lớp.
       </Confirm>
 
       <Confirm
@@ -371,7 +341,7 @@ export default function ClassDetailPage() {
           navigate("/lop-hoc", { replace: true });
         }}
       >
-        Lớp và danh sách {data.student_count} học sinh sẽ bị xoá vĩnh viễn. Không thể hoàn tác.
+        Lớp, danh sách {data.student_count} sinh viên và các bài đã giao cho lớp sẽ bị xoá vĩnh viễn. Không thể hoàn tác.
       </Confirm>
 
       <Confirm
@@ -386,7 +356,7 @@ export default function ClassDetailPage() {
           navigate("/lop-hoc", { replace: true });
         }}
       >
-        Bạn sẽ không còn thấy bài được giao của lớp này. Muốn vào lại, bạn cần mã lớp từ giáo viên.
+        Bạn sẽ không còn thấy bài được giao của lớp này. Muốn vào lại, bạn cần mã lớp từ giảng viên.
       </Confirm>
     </div>
   );

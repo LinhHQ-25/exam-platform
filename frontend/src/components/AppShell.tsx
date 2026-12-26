@@ -1,27 +1,32 @@
 import {
-  Bell,
-  BookOpen,
+  BookOpenCheck,
   ChevronDown,
   ClipboardList,
+  FileStack,
   Globe,
   House,
   KeyRound,
   LibraryBig,
   LogOut,
+  NotebookPen,
   Plus,
-  Search,
   UserRound,
   Users,
-  BookOpenCheck,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Suspense, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { givenName, ROLE_LABEL, type User } from "../api";
 import { useAuth } from "../auth";
+import { classesApi } from "../classes";
+import { useLoad } from "../useLoad";
 import { NAV } from "../workspace";
 import Modal from "./Modal";
+import NoticeBell from "./NoticeBell";
+import PageLoading from "./PageLoading";
 import Popover from "./Popover";
+import Wordmark from "./Wordmark";
+import QuickFind from "./QuickFind";
 
 function initial(user: User) {
   return givenName(user.full_name).charAt(0).toUpperCase();
@@ -35,14 +40,21 @@ function CreateActions({ isTeacher, onPick }: { isTeacher: boolean; onPick: () =
           <KeyRound className="ic" aria-hidden="true" />
           <span>
             Vào lớp bằng mã
-            <small>Nhập mã lớp giáo viên gửi</small>
+            <small>Mã lớp do giảng viên cung cấp</small>
           </span>
         </Link>
-        <Link to="/thu-vien" className="menu-item" onClick={onPick}>
-          <LibraryBig className="ic" aria-hidden="true" />
+        <Link to="/bai-tap" className="menu-item" onClick={onPick}>
+          <ClipboardList className="ic" aria-hidden="true" />
           <span>
-            Ôn tập một đề
-            <small>Chọn đề trong thư viện</small>
+            Làm bài được giao
+            <small>Các bài đang mở</small>
+          </span>
+        </Link>
+        <Link to="/on-tap" className="menu-item" onClick={onPick}>
+          <NotebookPen className="ic" aria-hidden="true" />
+          <span>
+            Ôn tập
+            <small>Đề đã đóng được mở để ôn tập</small>
           </span>
         </Link>
       </div>
@@ -50,74 +62,50 @@ function CreateActions({ isTeacher, onPick }: { isTeacher: boolean; onPick: () =
   }
   return (
     <div className="menu">
-      <Link to="/lop-hoc?tao=1" className="menu-item" onClick={onPick}>
-        <Users className="ic" aria-hidden="true" />
+      <Link to="/de-thi/moi" className="menu-item" onClick={onPick}>
+        <FileStack className="ic" aria-hidden="true" />
         <span>
-          Lớp học mới
-          <small>Tạo lớp và nhận mã lớp</small>
+          Soạn đề mới
+          <small>Chọn từ ngân hàng hoặc rút theo ma trận</small>
         </span>
       </Link>
-      <span className="menu-item is-disabled" aria-disabled="true">
-        <ClipboardList className="ic" aria-hidden="true" />
-        <span>
-          Giao bài
-          <small>Sắp có</small>
-        </span>
-      </span>
-      <span className="menu-item is-disabled" aria-disabled="true">
+      <Link to="/hoc-phan" className="menu-item" onClick={onPick}>
         <BookOpenCheck className="ic" aria-hidden="true" />
         <span>
           Thêm câu hỏi
-          <small>Sắp có</small>
+          <small>Nhập thủ công, từ Excel hoặc soạn nháp bằng AI</small>
         </span>
-      </span>
-    </div>
-  );
-}
-
-function Notifications() {
-  return (
-    <div className="notice-panel">
-      <p className="notice-title">Thông báo</p>
-      <div className="notice-empty">
-        <Bell className="ic" aria-hidden="true" />
-        <p>Chưa có thông báo mới.</p>
-        <small>Bài được giao, bài nộp và nhắc hạn nộp sẽ hiện ở đây.</small>
-      </div>
+      </Link>
+      <Link to="/lop-hoc?tao=1" className="menu-item" onClick={onPick}>
+        <Users className="ic" aria-hidden="true" />
+        <span>
+          Lớp học phần mới
+          <small>Tạo lớp và nhận mã lớp</small>
+        </span>
+      </Link>
+      <Link to="/hoc-phan?tao=1" className="menu-item" onClick={onPick}>
+        <LibraryBig className="ic" aria-hidden="true" />
+        <span>
+          Học phần mới
+          <small>Nơi chứa câu hỏi, tài liệu và đề</small>
+        </span>
+      </Link>
     </div>
   );
 }
 
 export default function AppShell() {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
-  const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<"create" | "me" | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const classes = useLoad(() => classesApi.list(), [user?.id]);
 
   useEffect(() => setSheet(null), [location.pathname]);
 
   if (!user) return null;
   const isTeacher = user.role === "teacher";
   const groups = NAV[user.role];
-
-  function handleSearch(event: FormEvent) {
-    event.preventDefault();
-    const value = query.trim();
-    navigate(value ? `/thu-vien?q=${encodeURIComponent(value)}` : "/thu-vien");
-  }
 
   const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? "tab is-active" : "tab");
 
@@ -128,12 +116,9 @@ export default function AppShell() {
       </a>
 
       <aside className="app-side">
-        <Link to="/" className="app-brand">
-          <span className="app-mark" aria-hidden="true">
-            <BookOpen className="ic" />
-          </span>
-          Exam Platform
-        </Link>
+        <div className="app-brand">
+          <Wordmark to="/tong-quan" />
+        </div>
         <nav className="app-nav" aria-label="Điều hướng chính">
           {groups.map((group) => (
             <div key={group.title} className="app-nav-group">
@@ -142,76 +127,56 @@ export default function AppShell() {
                 <NavLink key={item.to} to={item.to} className="app-nav-link">
                   <item.icon className="ic" aria-hidden="true" />
                   <span className="app-nav-label">{item.label}</span>
-                  {item.soon && <span className="app-nav-soon">Sắp có</span>}
                 </NavLink>
               ))}
             </div>
           ))}
-        </nav>
-        <div className="app-tip">
-          {isTeacher ? (
-            <>
-              <p className="app-tip-title">Mời học sinh vào lớp</p>
-              <p>Gửi mã lớp hoặc đường dẫn mời qua Zalo, học sinh bấm là vào.</p>
-              <Link to="/lop-hoc">Xem mã lớp</Link>
-            </>
-          ) : (
-            <>
-              <p className="app-tip-title">Ôn mỗi ngày một đề</p>
-              <p>Đề công khai của thầy cô được xếp theo lớp, môn và trường.</p>
-              <Link to="/thu-vien">Mở thư viện</Link>
-            </>
+          {(classes.data ?? []).length > 0 && (
+            <div className="app-nav-group">
+              <p className="app-nav-title">Lớp học phần</p>
+              {(classes.data ?? []).slice(0, 6).map((item) => (
+                <NavLink key={item.id} to={`/lop-hoc/${item.id}`} className="app-nav-link app-nav-class">
+                  <span className="nav-dot" aria-hidden="true" />
+                  <span className="app-nav-label">{item.name}</span>
+                  <span className="app-nav-count">{item.student_count}</span>
+                </NavLink>
+              ))}
+            </div>
           )}
+        </nav>
+        <div className="app-side-user">
+          <span className="avatar" aria-hidden="true">
+            {initial(user)}
+          </span>
+          <span className="app-side-user-text">
+            <b>{user.full_name}</b>
+            <small>{ROLE_LABEL[user.role]}</small>
+          </span>
         </div>
       </aside>
 
       <div className="app-main">
         <header className="app-top">
-          <Link to="/" className="app-brand app-brand-compact" aria-label="Exam Platform, về trang chủ">
-            <span className="app-mark" aria-hidden="true">
-              <BookOpen className="ic" />
-            </span>
-          </Link>
-          <form className="app-search" role="search" onSubmit={handleSearch}>
-            <Search className="ic" aria-hidden="true" />
-            <label className="sr-only" htmlFor="app-search">
-              Tìm đề trong thư viện
-            </label>
-            <input
-              id="app-search"
-              ref={searchRef}
-              type="search"
-              placeholder="Tìm đề, chương, giáo viên trong thư viện"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <kbd aria-hidden="true">Ctrl K</kbd>
-          </form>
+          <div className="app-brand-compact">
+            <Wordmark to="/tong-quan" />
+          </div>
+          <QuickFind role={user.role} />
           <div className="app-top-actions">
-            <Link to="/thu-vien" className="icon-button app-search-mobile" aria-label="Tìm đề trong thư viện">
-              <Search className="ic" aria-hidden="true" />
-            </Link>
             <div className="app-create">
               <Popover
-                label={isTeacher ? "Tạo mới" : "Vào lớp hoặc ôn tập"}
+                label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}
                 buttonClassName="btn btn-primary btn-small"
                 button={
                   <>
                     <Plus className="ic" aria-hidden="true" />
-                    {isTeacher ? "Tạo mới" : "Bắt đầu"}
+                    {isTeacher ? "Tạo mới" : "Truy cập nhanh"}
                   </>
                 }
               >
                 {(close) => <CreateActions isTeacher={isTeacher} onPick={close} />}
               </Popover>
             </div>
-            <Popover
-              label="Thông báo"
-              buttonClassName="icon-button"
-              button={<Bell className="ic" aria-hidden="true" />}
-            >
-              {() => <Notifications />}
-            </Popover>
+            <NoticeBell userId={user.id} />
             <div className="app-user">
               <Popover
                 label="Tài khoản của bạn"
@@ -243,7 +208,7 @@ export default function AppShell() {
                       <Globe className="ic" aria-hidden="true" />
                       <span>Trang chủ công khai</span>
                     </Link>
-                    <button type="button" className="menu-item" onClick={logout}>
+                    <button type="button" className="menu-item" onClick={() => void logout()}>
                       <LogOut className="ic" aria-hidden="true" />
                       <span>Đăng xuất</span>
                     </button>
@@ -255,7 +220,9 @@ export default function AppShell() {
         </header>
 
         <main className="app-content" id="noi-dung" tabIndex={-1}>
-          <Outlet />
+          <Suspense fallback={<PageLoading inline />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
@@ -268,14 +235,14 @@ export default function AppShell() {
           <Users className="ic" aria-hidden="true" />
           Lớp học
         </NavLink>
-        <button type="button" className="tab tab-create" onClick={() => setSheet("create")} aria-label={isTeacher ? "Tạo mới" : "Bắt đầu"}>
+        <button type="button" className="tab tab-create" onClick={() => setSheet("create")} aria-label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}>
           <span className="tab-fab" aria-hidden="true">
             <Plus className="ic" />
           </span>
         </button>
-        <NavLink to="/thu-vien" className={tabClass}>
-          <LibraryBig className="ic" aria-hidden="true" />
-          Thư viện
+        <NavLink to={isTeacher ? "/bai-giao" : "/bai-tap"} className={tabClass}>
+          <ClipboardList className="ic" aria-hidden="true" />
+          {isTeacher ? "Bài giao" : "Bài tập"}
         </NavLink>
         <button type="button" className={sheet === "me" ? "tab is-active" : "tab"} onClick={() => setSheet("me")}>
           <UserRound className="ic" aria-hidden="true" />
@@ -283,7 +250,7 @@ export default function AppShell() {
         </button>
       </nav>
 
-      <Modal open={sheet === "create"} title={isTeacher ? "Tạo mới" : "Bắt đầu"} variant="sheet" onClose={() => setSheet(null)}>
+      <Modal open={sheet === "create"} title={isTeacher ? "Tạo mới" : "Truy cập nhanh"} variant="sheet" onClose={() => setSheet(null)}>
         <CreateActions isTeacher={isTeacher} onPick={() => setSheet(null)} />
       </Modal>
 
@@ -291,17 +258,14 @@ export default function AppShell() {
         <div className="menu">
           {groups
             .flatMap((group) => group.items)
-            .filter((item) => !["/tong-quan", "/lop-hoc", "/thu-vien"].includes(item.to))
+            .filter((item) => !["/tong-quan", "/lop-hoc", "/bai-giao", "/bai-tap"].includes(item.to))
             .map((item) => (
               <Link key={item.to} to={item.to} className="menu-item">
                 <item.icon className="ic" aria-hidden="true" />
-                <span>
-                  {item.label}
-                  {item.soon && <small>Sắp có</small>}
-                </span>
+                <span>{item.label}</span>
               </Link>
             ))}
-          <button type="button" className="menu-item" onClick={logout}>
+          <button type="button" className="menu-item" onClick={() => void logout()}>
             <LogOut className="ic" aria-hidden="true" />
             <span>Đăng xuất</span>
           </button>

@@ -5,13 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "predev": "node scripts/thu-vien-wasm.mjs",
+    "prebuild": "node scripts/thu-vien-wasm.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/nen.mjs",
+    "test": "node --test tests/*.test.ts",
+    "preview": "vite preview",
+    "anh": "node scripts/tai-anh.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/lexend": "^6.0.0",
     "@fontsource/be-vietnam-pro": "^5.3.1",
-    "@fontsource/patrick-hand": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "lucide-react": "^1.96.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"
