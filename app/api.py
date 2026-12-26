@@ -7,12 +7,13 @@
 
 import logging
 import random
+from datetime import datetime
 from typing import Annotated, Any, Generic, TypeVar
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
@@ -26,6 +27,21 @@ MAX_ID = 2**31 - 1
 
 # Khoá chính của PostgreSQL là số nguyên 32 bit; số lớn hơn phải là lỗi nhập sai, không phải lỗi máy chủ.
 Id = Annotated[int, Field(ge=1, le=MAX_ID)]
+
+
+def sensible(value: datetime) -> datetime:
+    if not 2000 <= value.year <= 2100:
+        raise ValueError("Năm phải từ 2000 đến 2100.")
+    return value
+
+
+# Thời điểm phải kèm múi giờ; thiếu thì không biết là giờ Việt Nam hay giờ quốc tế nên từ chối, không đoán.
+Moment = Annotated[AwareDatetime, AfterValidator(sensible)]
+
+
+def Words(shortest: int, longest: int):  # noqa: N802  (dùng như một kiểu)
+    """Chữ do người dùng nhập, bỏ khoảng trắng hai đầu trước khi đếm, nên ô chỉ gõ dấu cách bị coi là trống."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=shortest, max_length=longest)]
 
 
 class Input(BaseModel):
@@ -106,6 +122,14 @@ KINDS = {
 TITLES_ONLY = {404: "Không tìm thấy đường dẫn này.", 405: "Đường dẫn này không hỗ trợ thao tác vừa gọi."}
 
 
+class CodedError(HTTPException):
+    """Lỗi mà giao diện phải xử lý riêng, nên có mã khác với mã chung của trạng thái HTTP."""
+
+    def __init__(self, status: int, code: str, detail: str) -> None:
+        super().__init__(status, detail)
+        self.code = code
+
+
 class InvalidInput(HTTPException):
     """Lỗi 422 kèm danh sách chỗ sai."""
 
@@ -115,11 +139,15 @@ class InvalidInput(HTTPException):
 
 
 def problem(
-    status: int, detail: str, errors: list[FieldError] | None = None, headers: dict[str, str] | None = None
+    status: int,
+    detail: str,
+    errors: list[FieldError] | None = None,
+    headers: dict[str, str] | None = None,
+    code: str | None = None,
 ) -> JSONResponse:
-    code, title = KINDS.get(status, ("error", "Lỗi"))
+    common, title = KINDS.get(status, ("error", "Lỗi"))
     body = Problem(
-        title=title, status=status, detail=detail, code=code, errors=errors or [], request_id=request_id.get()
+        title=title, status=status, detail=detail, code=code or common, errors=errors or [], request_id=request_id.get()
     )
     return JSONResponse(body.model_dump(), status, headers, media_type="application/problem+json")
 
@@ -143,6 +171,7 @@ MESSAGES = {
     "decimal_max_places": "Nhiều nhất {decimal_places} chữ số thập phân.",
     "string_pattern_mismatch": "Chưa đúng định dạng.",
     "literal_error": "Giá trị không nằm trong các lựa chọn cho phép.",
+    "timezone_aware": "Thời gian phải kèm múi giờ.",
     "json_invalid": "Nội dung gửi lên không phải JSON hợp lệ.",
 }
 
@@ -167,7 +196,7 @@ def field_errors(exc: RequestValidationError) -> list[FieldError]:
 async def on_http_error(request: Request, exc: HTTPException) -> JSONResponse:
     plain = not isinstance(exc.detail, str) or exc.detail in ("Not Found", "Method Not Allowed")
     detail = TITLES_ONLY.get(exc.status_code, "Yêu cầu không thực hiện được.") if plain else exc.detail
-    return problem(exc.status_code, detail, getattr(exc, "errors", None), exc.headers)
+    return problem(exc.status_code, detail, getattr(exc, "errors", None), exc.headers, getattr(exc, "code", None))
 
 
 async def on_invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -6,13 +6,13 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, pictures
 from app.api import FieldError, Id, InvalidInput, Page, Paging, paginate, whole
 from app.access import owned_course, owned_question
 from app.database import get_db
 from app.grading import regrade_question
 from app.models import Answer, Choice, ExamQuestion, Question, User
-from app.schemas import ChoiceIn, ImportResult, QuestionIn, QuestionKind, QuestionOut
+from app.schemas import ChapterCount, ChoiceIn, ImportResult, QuestionFigures, QuestionIn, QuestionKind, QuestionOut, QuestionsIn
 from app.security import require_role
 from app.uploads import check_zip, read_limited
 
@@ -25,20 +25,20 @@ LETTERS = "ABCDEFGH"
 
 
 def validate(data: QuestionIn) -> list[ChoiceIn]:
-    """Trả về danh sách đáp án đã làm sạch, hoặc báo lỗi rõ ràng cho giảng viên sửa."""
+    """Trả về danh sách phương án đã làm sạch, hoặc báo lỗi rõ ràng cho giảng viên sửa."""
     choices = [ChoiceIn(id=c.id, content=c.content.strip(), is_correct=c.is_correct) for c in data.choices]
     choices = [c for c in choices if c.content]
     if data.kind == "essay":
         return []
     if len(choices) < 2:
-        raise ValueError("Câu trắc nghiệm cần ít nhất 2 đáp án.")
+        raise ValueError("Câu trắc nghiệm cần ít nhất 2 phương án.")
     correct = sum(c.is_correct for c in choices)
     if data.kind == "single" and correct != 1:
         raise ValueError("Câu một đáp án phải có đúng 1 đáp án đúng.")
     if data.kind == "multiple" and correct < 1:
         raise ValueError("Câu nhiều đáp án cần ít nhất 1 đáp án đúng.")
     if len({c.content.lower() for c in choices}) != len(choices):
-        raise ValueError("Có hai đáp án trùng nội dung.")
+        raise ValueError("Có hai phương án trùng nội dung.")
     return choices
 
 
@@ -51,11 +51,12 @@ def checked(data: QuestionIn) -> list[ChoiceIn]:
 
 def apply(question: Question, data: QuestionIn, choices: list[ChoiceIn]) -> None:
     question.kind = data.kind
-    question.chapter = data.chapter.strip()
+    question.chapter = data.chapter
     question.difficulty = data.difficulty
-    question.content = data.content.strip()
-    question.explanation = data.explanation.strip()
-    question.rubric = data.rubric.strip() if data.kind == "essay" else ""
+    question.content = data.content
+    question.explanation = data.explanation
+    question.rubric = data.rubric if data.kind == "essay" else ""
+    question.images = list(dict.fromkeys(data.images))
     merge_choices(question, choices)
 
 
@@ -144,18 +145,61 @@ def list_chapters(course_id: Id, user: User = Depends(teacher_only), db: Session
     return whole(list(rows))
 
 
+@router.get("/courses/{course_id}/question-figures", response_model=QuestionFigures)
+def question_figures(course_id: Id, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    """Ngân hàng có bao nhiêu câu theo từng loại, độ khó và chương, đếm trong database nên bao nhiêu câu cũng nhanh."""
+    owned_course(course_id, user, db)
+
+    def grouped(column) -> dict:
+        query = select(column, func.count()).where(Question.course_id == course_id, Question.archived.is_(False)).group_by(column)
+        return dict(db.execute(query).all())
+
+    kinds, levels = grouped(Question.kind), grouped(Question.difficulty)
+    return QuestionFigures(
+        total=sum(kinds.values()),
+        kinds=[kinds.get(kind, 0) for kind in KIND_LABELS],
+        difficulties=[levels.get(level, 0) for level in DIFFICULTY_LABELS],
+        chapters=[ChapterCount(chapter=name, count=number) for name, number in sorted(grouped(Question.chapter).items())],
+    )
+
+
 @router.post("/courses/{course_id}/questions", response_model=QuestionOut, status_code=status.HTTP_201_CREATED)
 def create_question(
     course_id: Id, data: QuestionIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)
 ):
     owned_course(course_id, user, db)
     choices = checked(data)
+    pictures.check(db, user, data.images)
     question = Question(course_id=course_id, teacher_id=user.id)
     apply(question, data, choices)
     db.add(question)
     db.commit()
     db.refresh(question)
     return to_out(question)
+
+
+@router.post("/courses/{course_id}/questions/batch", response_model=ImportResult, status_code=status.HTTP_201_CREATED)
+def create_questions(
+    course_id: Id, data: QuestionsIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)
+):
+    """Thêm nhiều câu một lần, dùng khi nhập từ Word. Có một câu sai thì không câu nào được lưu."""
+    owned_course(course_id, user, db)
+    errors, ready = [], []
+    for index, question in enumerate(data.questions):
+        try:
+            ready.append((question, validate(question)))
+        except ValueError as error:
+            errors.append(FieldError(field=f"questions.{index}", message=f"Câu {index + 1}: {error}"))
+    if errors:
+        raise InvalidInput(f"Còn {len(errors)} câu chưa hợp lệ. {errors[0].message}", errors)
+    pictures.check(db, user, [image for question in data.questions for image in question.images])
+    for question, choices in ready:
+        row = Question(course_id=course_id, teacher_id=user.id)
+        apply(row, question, choices)
+        db.add(row)
+    audit.record(db, user, "questions_imported", "course", course_id, count=len(ready))
+    db.commit()
+    return ImportResult(created=len(ready))
 
 
 @router.get("/questions/import-template", response_class=Response)
@@ -202,6 +246,7 @@ def update_question(
             status.HTTP_409_CONFLICT, "Câu hỏi đã nằm trong đề nên không đổi được loại câu. Hãy tạo câu mới."
         )
     choices = checked(data)
+    pictures.check(db, user, data.images, question.images)
     answered = used and db.scalar(select(func.count()).select_from(Answer).where(Answer.question_id == question.id))
     before = {choice.id for choice in question.choices}
     old_key = {choice.id for choice in question.choices if choice.is_correct}
@@ -346,7 +391,7 @@ def parse_row(cells: list[str]) -> QuestionIn:
     for letter in letters:
         index = LETTERS.find(letter)
         if index < 0 or index >= len(options) or not options[index]:
-            raise ValueError(f"Đáp án đúng “{letter}” không khớp với cột đáp án nào có nội dung.")
+            raise ValueError(f"Đáp án đúng “{letter}” không khớp với cột phương án nào có nội dung.")
     question_kind = parse_kind(kind, len(letters))
     choices = [
         ChoiceIn(content=option, is_correct=LETTERS[index] in letters)

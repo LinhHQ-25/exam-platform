@@ -13,7 +13,9 @@ import EmptyState from "../components/EmptyState";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
 import {
+  APPEAL_DAYS,
   assignmentsApi,
+  attemptsApi,
   dateTime,
   EVENT_LABEL,
   fromLocalInput,
@@ -29,7 +31,8 @@ import { normalize } from "../text";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLiveRoom, type LiveMessage } from "../useLiveRoom";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import PageProblem, { InlineProblem } from "../components/PageProblem";
+import { shownEmail } from "../api";
 
 type Filter = "all" | "in_progress" | "submitted" | "not_started" | "flagged" | "pending";
 
@@ -49,25 +52,34 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
     proctoring: item.proctoring,
     open_book: item.open_book,
     allow_review: item.allow_review,
+    appeal_days: String(item.appeal_days),
   });
+  const [initial] = useState(values);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const duration = Number(values.duration_minutes);
+    if (values.title.trim().length < 2) return setError("Nhập tên bài.");
+    if (!values.opens_at || !values.closes_at) return setError("Nhập đủ giờ mở và giờ đóng.");
+    if (new Date(values.closes_at) <= new Date(values.opens_at)) return setError("Giờ đóng phải sau giờ mở.");
+    if (!Number.isInteger(duration) || duration < 1 || duration > 600) return setError("Thời lượng từ 1 đến 600 phút.");
     setBusy(true);
     setError("");
     try {
       onSaved(
         await assignmentsApi.update(item.id, {
           title: values.title.trim(),
-          opens_at: fromLocalInput(values.opens_at),
-          closes_at: fromLocalInput(values.closes_at),
-          duration_minutes: Number(values.duration_minutes),
+          // Ô giờ chỉ tới phút, nên chỉ gửi khi người dùng thật sự đổi, để không làm lệch số giây đang có.
+          ...(values.opens_at !== initial.opens_at && { opens_at: fromLocalInput(values.opens_at) }),
+          ...(values.closes_at !== initial.closes_at && { closes_at: fromLocalInput(values.closes_at) }),
+          duration_minutes: duration,
           show_result: values.show_result,
           proctoring: values.proctoring,
           open_book: values.open_book,
           allow_review: values.allow_review,
+          appeal_days: Number(values.appeal_days),
         }),
       );
     } catch (caught) {
@@ -121,7 +133,18 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
           </select>
         </label>
       </div>
-      <p className="filter-hint">Thời lượng mới chỉ áp dụng cho sinh viên bắt đầu sau khi lưu.</p>
+      <label className="filter">
+        <span>Nhận phúc khảo</span>
+        <select value={values.appeal_days} onChange={(event) => setValues({ ...values, appeal_days: event.target.value })}>
+          {APPEAL_DAYS.some((option) => option.value === item.appeal_days) ? null : <option value={item.appeal_days}>Trong {item.appeal_days} ngày</option>}
+          {APPEAL_DAYS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.value ? `${option.label} sau khi có điểm` : option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="filter-hint">Tăng thời lượng hoặc dời giờ đóng về sau thì sinh viên đang làm cũng được thêm giờ. Giảm thì chỉ áp dụng cho người bắt đầu sau khi lưu.</p>
       <fieldset className="toggle-list">
         <legend className="field-label">Tuỳ chọn</legend>
         {(
@@ -150,8 +173,67 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
   );
 }
 
+/** Cộng giờ cho người đang làm, hoặc mở lại bài của người lỡ bấm nộp. */
+function ExtraTime({ row, onDone, onCancel }: { row: RosterRow; onDone: () => void; onCancel: () => void }) {
+  const reopening = row.status === "submitted";
+  const [minutes, setMinutes] = useState("10");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = Number(minutes);
+    if (!Number.isInteger(value) || value < 1 || value > 120) return setError("Nhập số phút từ 1 đến 120.");
+    if (reopening && reason.trim().length < 5) return setError("Ghi lý do, để sau này còn đối chiếu.");
+    setBusy(true);
+    setError("");
+    try {
+      if (reopening) await attemptsApi.reopen(row.attempt_id!, value, reason.trim());
+      else await attemptsApi.extend(row.attempt_id!, value);
+      onDone();
+    } catch (caught) {
+      setError(errorText(caught, "Chưa thực hiện được. Thử lại."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="assign-form" onSubmit={submit} noValidate>
+      <p>
+        {reopening
+          ? `${row.full_name} làm tiếp với những câu đã trả lời. Điểm đã chấm của bài này bị bỏ và chấm lại khi nộp.`
+          : `Thời gian làm bài của ${row.full_name} dài thêm chừng này. Trang làm bài tự nhận giờ mới.`}
+      </p>
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          {error}
+        </div>
+      )}
+      <label className="filter">
+        <span>{reopening ? "Thời gian làm tiếp (phút)" : "Cộng thêm (phút)"}</span>
+        <input type="number" className="input" min={1} max={120} inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} />
+      </label>
+      {reopening && (
+        <label className="filter">
+          <span>Lý do</span>
+          <input className="input" maxLength={300} placeholder="Ví dụ: bấm nộp nhầm" value={reason} onChange={(event) => setReason(event.target.value)} />
+        </label>
+      )}
+      <div className="form-actions form-actions-end">
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>
+          Huỷ
+        </button>
+        <Button type="submit" loading={busy}>
+          {reopening ? "Mở lại bài" : "Cộng giờ"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function Distribution({ rows }: { rows: RosterRow[] }) {
-  const scores = rows.filter((row) => row.score10 !== null).map((row) => Number(row.score10));
+  const scores = rows.filter((row) => row.score10 !== null && row.pending === 0).map((row) => Number(row.score10));
   const buckets = [
     { label: "Dưới 5", count: scores.filter((score) => score < 5).length },
     { label: "5 đến dưới 7", count: scores.filter((score) => score >= 5 && score < 7).length },
@@ -165,7 +247,7 @@ function Distribution({ rows }: { rows: RosterRow[] }) {
         Phổ điểm (thang 10)
       </h2>
       {scores.length === 0 ? (
-        <p className="side-panel-empty">Chưa có bài nộp.</p>
+        <p className="side-panel-empty">Chưa có bài nào chấm xong.</p>
       ) : (
         <ul className="dist">
           {buckets.map((bucket) => (
@@ -189,11 +271,13 @@ export default function AssignmentMonitorPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data: item, setData: setItem, error, loading, reload: reloadItem } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
-  const { data: rows, reload: reloadRows, setData: setRows } = useLoad(() => assignmentsApi.roster(assignmentId), [assignmentId]);
+  const { data: rows, error: rowsError, reload: reloadRows, setData: setRows } = useLoad(() => assignmentsApi.roster(assignmentId), [assignmentId]);
   const [events, setEvents] = useState<LiveMessage[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"edit" | "close" | "delete" | null>(null);
+  const [helping, setHelping] = useState<RosterRow | null>(null);
+  const [collecting, setCollecting] = useState(false);
   const [actionError, setActionError] = useState("");
   const refreshTimer = useRef(0);
   useDocumentTitle(item?.title ?? "Bài giao");
@@ -210,7 +294,7 @@ export default function AssignmentMonitorPage() {
     }, 700);
   }, [assignmentId, setRows, setItem]);
 
-  const status = useLiveRoom(assignmentId, (message) => {
+  const status = useLiveRoom(`assignments/${assignmentId}`, (message) => {
     if (message.type === "event") setEvents((current) => [message, ...current].slice(0, 50));
     refresh();
   });
@@ -232,7 +316,7 @@ export default function AssignmentMonitorPage() {
   }, [rows, filter, query]);
 
   if (loading && !item) return <PageLoading />;
-  if (error?.status === 404 || !item) return <NotFoundPage />;
+  if (error?.status === 404 || !item) return <PageProblem error={error} onRetry={() => void reloadItem()} />;
 
   const badge = stateBadge(item);
   const counts: Record<Filter, number> = {
@@ -251,6 +335,8 @@ export default function AssignmentMonitorPage() {
     { id: "flagged", label: "Có cảnh báo" },
     { id: "pending", label: "Chờ duyệt" },
   ];
+  // Đáp án đã công bố cho người nộp thì không mở lại bài được nữa.
+  const revealed = item.show_result === "after_submit" || (item.show_result === "after_close" && item.state === "closed" && counts.in_progress === 0);
   const firstPending = rows?.find((row) => row.pending > 0 && row.attempt_id);
 
   return (
@@ -287,10 +373,12 @@ export default function AssignmentMonitorPage() {
           </p>
         </div>
         <div className="monitor-actions">
-          <span className={`live-dot live-${status}`} role="status">
-            <Radio className="ic ic-small" aria-hidden="true" />
-            {status === "live" ? "Trực tiếp" : status === "connecting" ? "Đang kết nối" : "Mất kết nối, đang thử lại"}
-          </span>
+          {(item.state !== "closed" || counts.in_progress + counts.pending > 0) && (
+            <span className={`live-dot live-${status}`} role="status">
+              <Radio className="ic ic-small" aria-hidden="true" />
+              {status === "live" ? "Trực tiếp" : status === "connecting" ? "Đang kết nối" : "Mất kết nối, đang thử lại"}
+            </span>
+          )}
           <button
             type="button"
             className="btn btn-secondary btn-small"
@@ -301,9 +389,9 @@ export default function AssignmentMonitorPage() {
           <button type="button" className="btn btn-secondary btn-small" onClick={() => setDialog("edit")}>
             Cài đặt bài
           </button>
-          {item.state !== "closed" && (
+          {(item.state === "open" || (item.state === "closed" && counts.in_progress > 0)) && (
             <button type="button" className="btn btn-quiet btn-small" onClick={() => setDialog("close")}>
-              Đóng bài ngay
+              {item.state === "open" ? "Đóng bài sớm" : "Thu bài ngay"}
             </button>
           )}
           {item.started_count === 0 && (
@@ -374,12 +462,14 @@ export default function AssignmentMonitorPage() {
               ))}
             </div>
           </div>
-          {!rows ? (
+          {rowsError && !rows ? (
+            <InlineProblem error={rowsError} onRetry={() => void reloadRows()} />
+          ) : !rows ? (
             <PageLoading inline />
           ) : rows.length === 0 ? (
             <EmptyState title="Lớp chưa có sinh viên">Gửi mã lớp để sinh viên tham gia trước giờ thi.</EmptyState>
           ) : (
-            <table className="table monitor-table">
+            <table className="table monitor-table roster-table">
               <thead>
                 <tr>
                   <th scope="col">Sinh viên</th>
@@ -399,7 +489,7 @@ export default function AssignmentMonitorPage() {
                         <Avatar name={row.full_name} />
                         <span className="person-text">
                           <span className="roster-name">{row.full_name}</span>
-                          <span className="roster-email">{row.student_code || row.email}</span>
+                          <span className="roster-email">{row.student_code || shownEmail(row.email)}</span>
                         </span>
                       </span>
                     </td>
@@ -407,6 +497,7 @@ export default function AssignmentMonitorPage() {
                       <span className={`status-pill status-${row.status === "submitted" ? "done" : row.status === "in_progress" ? "open" : "muted"}`}>
                         {STATUS_LABEL[row.status]}
                       </span>
+                      {row.extra_minutes > 0 && <span className="extra-time">+{row.extra_minutes} phút</span>}
                       {row.status !== "not_started" && (
                         <span className="progress-line">
                           <BubbleMeter value={row.answered} total={row.total} max={16} label={`${row.answered}/${row.total} câu`} />
@@ -426,10 +517,20 @@ export default function AssignmentMonitorPage() {
                       )}
                     </td>
                     <td data-label="Điểm">
-                      {row.score10 !== null ? <b className="score">{points(row.score10)}</b> : <span className="muted">–</span>}
-                      {row.pending > 0 && <small className="pending-tag">{row.pending} câu chờ duyệt</small>}
+                      {row.score10 !== null ? <b className={row.pending ? "score is-partial" : "score"}>{points(row.score10)}</b> : <span className="muted">–</span>}
+                      {row.pending > 0 && <small className="pending-tag">Tạm tính, {row.pending} câu chờ duyệt</small>}
                     </td>
                     <td className="col-action">
+                      {row.attempt_id && row.status === "in_progress" && (
+                        <button type="button" className="btn btn-quiet btn-small" onClick={() => setHelping(row)}>
+                          Cộng giờ<span className="sr-only"> cho {row.full_name}</span>
+                        </button>
+                      )}
+                      {row.attempt_id && row.status === "submitted" && !revealed && (
+                        <button type="button" className="btn btn-quiet btn-small" onClick={() => setHelping(row)}>
+                          Mở lại<span className="sr-only"> bài của {row.full_name}</span>
+                        </button>
+                      )}
                       {row.attempt_id && (
                         <Link className="btn btn-secondary btn-small" to={`/bai-lam/${row.attempt_id}`}>
                           {row.pending ? "Chấm bài" : "Xem bài"}
@@ -474,7 +575,20 @@ export default function AssignmentMonitorPage() {
         </aside>
       </div>
 
-      <Modal open={dialog === "edit"} title="Cài đặt bài" onClose={() => setDialog(null)}>
+      <Modal open={helping !== null} title={helping?.status === "submitted" ? "Mở lại bài đã nộp" : "Cộng giờ"} sticky onClose={() => setHelping(null)}>
+        {helping && (
+          <ExtraTime
+            row={helping}
+            onCancel={() => setHelping(null)}
+            onDone={() => {
+              setHelping(null);
+              void reloadRows();
+              void reloadItem();
+            }}
+          />
+        )}
+      </Modal>
+      <Modal open={dialog === "edit"} title="Cài đặt bài" sticky onClose={() => setDialog(null)}>
         <EditDialog
           item={item}
           onCancel={() => setDialog(null)}
@@ -486,20 +600,43 @@ export default function AssignmentMonitorPage() {
       </Modal>
       <Confirm
         open={dialog === "close"}
-        title="Đóng bài ngay?"
-        action="Đóng bài"
+        title={item.state === "open" ? "Đóng bài sớm?" : "Thu bài của người đang làm?"}
+        action={item.state === "open" && !collecting ? "Đóng bài" : "Thu bài"}
         busyLabel="Đang đóng"
         onClose={() => setDialog(null)}
         onConfirm={async () => {
-          const now = new Date();
-          const opens = new Date(item.opens_at) < now ? item.opens_at : new Date(now.getTime() - 600000).toISOString();
-          setItem(await assignmentsApi.update(item.id, { opens_at: opens, closes_at: now.toISOString() }));
+          setItem(await assignmentsApi.close(item.id, item.state === "closed" || (collecting && counts.in_progress > 0)));
           setDialog(null);
           void reloadRows();
           void reloadItem();
         }}
       >
-        Sinh viên chưa bắt đầu sẽ không thể vào làm. Bài đang làm được tự động nộp khi hết thời gian của từng sinh viên.
+        {item.state === "closed" ? (
+          <p>{counts.in_progress} sinh viên đang làm sẽ dừng ngay, phần đã làm được nộp và chấm.</p>
+        ) : (
+          <>
+            <p>Sinh viên chưa bắt đầu sẽ không vào làm được nữa.</p>
+            {counts.in_progress > 0 && (
+              <fieldset className="radio-list">
+                <legend>{counts.in_progress} sinh viên đang làm</legend>
+                <label>
+                  <input type="radio" name="thu-bai" checked={!collecting} onChange={() => setCollecting(false)} />
+                  <span>
+                    Để họ làm nốt phần giờ còn lại
+                    <small>Đáp án chỉ mở khi người cuối cùng đã nộp.</small>
+                  </span>
+                </label>
+                <label>
+                  <input type="radio" name="thu-bai" checked={collecting} onChange={() => setCollecting(true)} />
+                  <span>
+                    Thu bài ngay
+                    <small>Phần đã làm được nộp và chấm.</small>
+                  </span>
+                </label>
+              </fieldset>
+            )}
+          </>
+        )}
       </Confirm>
       <Confirm
         open={dialog === "delete"}

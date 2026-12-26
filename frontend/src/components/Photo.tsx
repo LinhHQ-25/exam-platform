@@ -47,6 +47,8 @@ export default function Photo({
       width={photo.w}
       height={photo.h}
       alt={alt}
+      crossOrigin={remote ? "anonymous" : undefined}
+      decoding="async"
       loading={eager ? "eager" : "lazy"}
       fetchPriority={eager ? "high" : undefined}
       onError={remote ? undefined : () => setRemote(true)}

@@ -11,7 +11,7 @@ from app import audit
 from app.api import Id, Page, Paging, paginate
 from app.access import own_appeal, own_attempt, teacher_appeal
 from app.database import get_db
-from app.grading import REVIEWED, details_visible, details_visible_sql, exam_items, lock_attempt, recompute
+from app.grading import REVIEWED, appeal_until, details_visible, details_visible_sql, exam_items, lock_attempt, recompute
 from app.models import Answer, Appeal, Assignment, Attempt, Classroom, User
 from app.realtime import hub
 from app.schemas import AppealBrief, AppealIn, AppealOut, AppealResolve
@@ -88,13 +88,15 @@ def create_appeal(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Câu hỏi không có trong bài")
     if answer.grade_status not in REVIEWED or answer.points is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Câu này đang được chấm, chưa có điểm để phúc khảo.")
-    reason = data.reason.strip()
-    if len(reason) < 10:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Lý do cần ít nhất 10 ký tự.")
+    until = appeal_until(attempt)
+    if attempt.assignment.appeal_days == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bài này không nhận phúc khảo.")
+    if until is not None and now() > until:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đã hết hạn gửi phúc khảo cho bài này.")
     appeal = Appeal(
         attempt_id=attempt.id,
         question_id=data.question_id,
-        reason=reason,
+        reason=data.reason,
         old_points=answer.points,
         created_at=now(),
     )
@@ -134,9 +136,6 @@ def resolve_appeal(
     if data.points > item.points:
         maximum = f"{item.points.normalize():f}".replace(".", ",")
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Câu này tối đa {maximum} điểm.")
-    reply = data.reply.strip()
-    if len(reply) < 5:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nhập nội dung trả lời cho sinh viên.")
     answer = db.get(Answer, (attempt.id, appeal.question_id))
     points = data.points.quantize(Decimal("0.01"))
     if item.question.kind == "essay" or answer.points != points:
@@ -153,7 +152,7 @@ def resolve_appeal(
     )
     answer.points = points
     appeal.new_points = points
-    appeal.reply = reply
+    appeal.reply = data.reply
     appeal.status = "resolved"
     appeal.resolved_at = now()
     recompute(attempt)

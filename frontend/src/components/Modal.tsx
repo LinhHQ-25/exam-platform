@@ -7,6 +7,7 @@ export default function Modal({
   children,
   variant = "dialog",
   wide = false,
+  sticky = false,
 }: {
   open: boolean;
   title: string;
@@ -14,8 +15,11 @@ export default function Modal({
   children: ReactNode;
   variant?: "dialog" | "sheet";
   wide?: boolean;
+  /** Trong hộp có biểu mẫu: bấm ra ngoài không đóng, để khỏi mất những gì đang nhập. */
+  sticky?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressed = useRef<EventTarget | null>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -34,8 +38,12 @@ export default function Modal({
         event.preventDefault();
         onClose();
       }}
+      onPointerDown={(event) => {
+        pressed.current = event.target;
+      }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        // Bôi đen chữ trong ô rồi thả chuột ở ngoài cũng tính là bấm vào nền, nên phải xét cả chỗ bắt đầu bấm.
+        if (!sticky && event.target === ref.current && pressed.current === ref.current) onClose();
       }}
     >
       {open && (

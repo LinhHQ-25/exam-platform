@@ -6,6 +6,22 @@ export interface AIStatus {
   model: string | null;
 }
 
+export interface AdminUserRow {
+  id: number;
+  full_name: string;
+  email: string;
+  role: "teacher" | "student" | "tutor" | "admin";
+  student_code: string;
+  created_at: string;
+  last_seen_at: string | null;
+  locked_at: string | null;
+  email_verified_at: string | null;
+  waiting_code: boolean;
+  second_factor: boolean;
+  teaching: number;
+  attempts: number;
+}
+
 export interface AnswerIn {
   choice_ids?: number[];
   text?: string;
@@ -65,6 +81,7 @@ export interface AssignmentIn {
   proctoring?: boolean;
   open_book?: boolean;
   allow_review?: boolean;
+  appeal_days?: number;
 }
 
 export interface AssignmentOut {
@@ -74,6 +91,7 @@ export interface AssignmentOut {
   class_name: string;
   course_name: string | null;
   title: string;
+  description: string;
   opens_at: string;
   closes_at: string;
   duration_minutes: number;
@@ -83,6 +101,7 @@ export interface AssignmentOut {
   proctoring: boolean;
   open_book: boolean;
   allow_review: boolean;
+  appeal_days: number;
   question_count: number;
   total_points: string;
   state: "upcoming" | "open" | "closed";
@@ -126,11 +145,18 @@ export interface AssignmentUpdate {
   proctoring?: boolean | null;
   open_book?: boolean | null;
   allow_review?: boolean | null;
+  appeal_days?: number | null;
 }
 
 export interface AttemptChoice {
   id: number;
   content: string;
+}
+
+export interface AttemptClock {
+  deadline_at: string;
+  server_time: string;
+  submitted: boolean;
 }
 
 export interface AttemptOut {
@@ -152,6 +178,7 @@ export interface AttemptQuestion {
   id: number;
   kind: "single" | "multiple" | "essay";
   content: string;
+  images: string[];
   points: string;
   choices: AttemptChoice[];
 }
@@ -166,6 +193,7 @@ export interface AttemptResult {
   score10: string | null;
   pending: number;
   details_visible: boolean;
+  appeal_until: string | null;
   questions: ResultQuestion[];
 }
 
@@ -189,6 +217,11 @@ export interface AttemptReview {
 export interface ChangePasswordRequest {
   current_password: string;
   new_password: string;
+}
+
+export interface ChapterCount {
+  chapter: string;
+  count: number;
 }
 
 export interface ChapterStat {
@@ -235,7 +268,9 @@ export interface ClassDetail {
   student_count: number;
   code: string | null;
   created_at: string;
+  archived: boolean;
   members: MemberResponse[];
+  submission_count: number;
 }
 
 export interface ClassSummary {
@@ -250,6 +285,7 @@ export interface ClassSummary {
   student_count: number;
   code: string | null;
   created_at: string;
+  archived: boolean;
 }
 
 export interface ClassUpdate {
@@ -257,12 +293,23 @@ export interface ClassUpdate {
   course_id?: number | null;
   term?: number | null;
   school_year?: string | null;
+  archived?: boolean | null;
+}
+
+export interface CloseAccountIn {
+  password: string;
+  code?: string;
+}
+
+export interface CloseIn {
+  collect?: boolean;
 }
 
 export interface ComparedAnswer {
   question_id: number;
   position: number;
   content: string;
+  images: string[];
   choices: ChoiceOut[];
   first: number[];
   second: number[];
@@ -276,6 +323,11 @@ export interface ComparedAttempts {
   second: IntegrityPerson;
   review: IntegrityVerdict | null;
   answers: ComparedAnswer[];
+}
+
+export interface ConfirmCodeIn {
+  purpose: "verify" | "change";
+  code: string;
 }
 
 export interface CourseCreate {
@@ -309,6 +361,11 @@ export interface DocumentOut {
   char_count: number;
   chunk_count: number;
   created_at: string;
+}
+
+export interface EmailChangeIn {
+  email: string;
+  password: string;
 }
 
 export interface EventIn {
@@ -366,6 +423,10 @@ export interface ExamSummary {
   updated_at: string;
 }
 
+export interface ExtendIn {
+  minutes: number;
+}
+
 export interface FieldError {
   field: string;
   message: string;
@@ -397,12 +458,14 @@ export interface HistoryDetail {
   old: string | null;
   new: string | null;
   ai: string | null;
+  minutes: number | null;
+  reason: string | null;
 }
 
 export interface HistoryEntry {
   at: string;
   actor: string;
-  action: "graded" | "ai_requested" | "appeal_resolved" | "key_changed";
+  action: "graded" | "ai_requested" | "appeal_resolved" | "key_changed" | "attempt_extended" | "attempt_reopened";
   detail: HistoryDetail;
 }
 
@@ -443,8 +506,37 @@ export interface IntegrityVerdict {
   at: string;
 }
 
+export interface JoinIn {
+  name: string;
+}
+
+export interface JoinInfo {
+  code: string;
+  title: string;
+  host: string;
+  mode: "together" | "anytime";
+  state: "draft" | "open" | "running" | "ended";
+  duration_minutes: number;
+  question_count: number;
+  roster: RosterName[];
+  me: string | null;
+}
+
 export interface JoinRequest {
   code: string;
+}
+
+export interface JoinStatus {
+  name: string;
+  title: string;
+  host: string;
+  mode: "together" | "anytime";
+  state: "draft" | "open" | "running" | "ended";
+  status: "waiting" | "working" | "submitted";
+  joined: number;
+  starts_at: string | null;
+  deadline_at: string | null;
+  server_time: string;
 }
 
 export interface LeaveRow {
@@ -458,6 +550,23 @@ export interface LeaveRow {
   review: IntegrityVerdict | null;
 }
 
+export interface LockIn {
+  reason: string;
+}
+
+export interface LogRow {
+  id: number;
+  at: string;
+  action: string;
+  actor: string | null;
+  actor_id: number | null;
+  entity: string;
+  entity_id: number | null;
+  subject: string | null;
+  ip: string;
+  detail: Record<string, unknown>;
+}
+
 export interface MemberResponse {
   id: number;
   full_name: string;
@@ -466,13 +575,21 @@ export interface MemberResponse {
   joined_at: string;
 }
 
+export interface MyTeacherRequest {
+  request: TeacherRequestOut | null;
+}
+
 export interface Notice {
   id: string;
-  kind: "assignment" | "score" | "appeal" | "review" | "closed";
+  kind: "assignment" | "score" | "appeal" | "review" | "closed" | "request";
   title: string;
   detail: string;
   to: string;
   at: string;
+}
+
+export interface PasswordOnly {
+  password: string;
 }
 
 export interface PickRequest {
@@ -492,6 +609,12 @@ export interface PickRule {
   count: number;
 }
 
+export interface PictureOut {
+  id: string;
+  width: number;
+  height: number;
+}
+
 export interface Problem {
   type: string;
   title: string;
@@ -507,6 +630,20 @@ export interface ProfileUpdate {
   student_code?: string | null;
 }
 
+export interface ProofOut {
+  id: number;
+  filename: string;
+  media_type: string;
+  size: number;
+}
+
+export interface QuestionFigures {
+  total: number;
+  kinds: number[];
+  difficulties: number[];
+  chapters: ChapterCount[];
+}
+
 export interface QuestionFlag {
   code: "negative" | "distractor" | "hard" | "easy" | "weak";
   text: string;
@@ -519,6 +656,7 @@ export interface QuestionIn {
   content: string;
   explanation: string;
   rubric: string;
+  images: string[];
   choices: ChoiceIn[];
 }
 
@@ -531,6 +669,7 @@ export interface QuestionOut {
   content: string;
   explanation: string;
   rubric: string;
+  images: string[];
   archived: boolean;
   choices: ChoiceOut[];
   used_in_exams: number;
@@ -545,6 +684,7 @@ export interface QuestionStat {
   chapter: string;
   difficulty: number;
   content: string;
+  images: string[];
   points: string;
   answered: number;
   blank: number;
@@ -554,17 +694,226 @@ export interface QuestionStat {
   flags: QuestionFlag[];
 }
 
+export interface QuestionsIn {
+  questions: QuestionIn[];
+}
+
+export interface QuickEntryRow {
+  id: number;
+  name: string;
+  status: "waiting" | "working" | "submitted";
+  released: boolean;
+  answered: number;
+  correct: number | null;
+  score: string | null;
+  joined_at: string;
+  started_at: string | null;
+  submitted_at: string | null;
+  auto_submitted: boolean;
+  leaves: number;
+}
+
+export interface QuickExtend {
+  minutes: number;
+}
+
+export interface QuickKeyIn {
+  question_id: number;
+  answers?: number[];
+  accepts?: string[];
+}
+
+export interface QuickPaper {
+  name: string;
+  title: string;
+  host: string;
+  deadline_at: string;
+  server_time: string;
+  questions: QuickPaperQuestion[];
+  answers: SavedAnswer[];
+}
+
+export interface QuickPaperOption {
+  id: number;
+  text: string;
+}
+
+export interface QuickPaperQuestion {
+  id: number;
+  kind: "single" | "multiple" | "short";
+  text: string;
+  images: string[];
+  options: QuickPaperOption[];
+}
+
+export interface QuickQuestion {
+  id: number;
+  kind: "single" | "multiple" | "short";
+  text: string;
+  images: string[];
+  options: string[];
+  answers: number[];
+  accepts: string[];
+  explanation: string;
+}
+
+export interface QuickQuestionIn {
+  kind: "single" | "multiple" | "short";
+  text: string;
+  images?: string[];
+  options?: string[];
+  answers?: number[];
+  accepts?: string[];
+  explanation?: string;
+}
+
+export interface QuickQuestionStat {
+  id: number;
+  right: number;
+  wrong: number;
+  blank: number;
+  picks: number[];
+}
+
+export interface QuickResult {
+  name: string;
+  title: string;
+  submitted_at: string;
+  auto_submitted: boolean;
+  total: number;
+  correct: number | null;
+  score: string | null;
+  details_visible: boolean;
+  ended: boolean;
+  show_result: "all" | "score" | "end";
+  questions: QuickResultQuestion[];
+}
+
+export interface QuickResultQuestion {
+  id: number;
+  kind: "single" | "multiple" | "short";
+  text: string;
+  images: string[];
+  options: QuickPaperOption[];
+  choice_ids: number[];
+  given: string;
+  right: boolean;
+  answers: number[];
+  accepts: string[];
+  explanation: string;
+}
+
+export interface QuickStats {
+  submitted: number;
+  average: string | null;
+  highest: string | null;
+  lowest: string | null;
+  histogram: number[];
+  questions: QuickQuestionStat[];
+}
+
+export interface QuickTestIn {
+  title: string;
+  mode?: "together" | "anytime";
+  duration_minutes?: number;
+  shuffle?: boolean;
+  show_result?: "all" | "score" | "end";
+  ends_at?: string | null;
+  roster?: string[];
+  questions?: QuickQuestionIn[];
+}
+
+export interface QuickTestOut {
+  id: number;
+  code: string;
+  title: string;
+  mode: "together" | "anytime";
+  state: "draft" | "open" | "running" | "ended";
+  duration_minutes: number;
+  question_count: number;
+  joined: number;
+  submitted: number;
+  average: string | null;
+  created_at: string;
+  started_at: string | null;
+  ends_at: string | null;
+  ended_at: string | null;
+  shuffle: boolean;
+  show_result: "all" | "score" | "end";
+  roster: string[];
+  questions: QuickQuestion[];
+  server_time: string;
+}
+
+export interface QuickTestSummary {
+  id: number;
+  code: string;
+  title: string;
+  mode: "together" | "anytime";
+  state: "draft" | "open" | "running" | "ended";
+  duration_minutes: number;
+  question_count: number;
+  joined: number;
+  submitted: number;
+  average: string | null;
+  created_at: string;
+  started_at: string | null;
+  ends_at: string | null;
+  ended_at: string | null;
+}
+
+export interface ReadFileOut {
+  text: string;
+  pictures: number;
+  formulas: number;
+  unread: number;
+}
+
+export interface RecoveryCodes {
+  codes: string[];
+}
+
+export interface RegisterOut {
+  id: number;
+  full_name: string;
+  email: string;
+  role: "teacher" | "student" | "tutor" | "admin";
+  student_code: string;
+  email_verified_at: string | null;
+  needs_code: boolean;
+}
+
 export interface RegisterRequest {
   full_name: string;
   email: string;
   password: string;
-  role?: "teacher" | "student";
+  role?: "teacher" | "student" | "tutor";
   teacher_code?: string | null;
   student_code?: string | null;
 }
 
-export interface ResetPasswordRequest {
+export interface RejectIn {
+  reason: string;
+}
+
+export interface ReopenIn {
+  minutes: number;
+  reason: string;
+}
+
+export interface ResetByLinkRequest {
   token: string;
+  new_password: string;
+}
+
+export interface ResetLinkOut {
+  link: string;
+  expires_at: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
   new_password: string;
 }
 
@@ -572,6 +921,7 @@ export interface ResultQuestion {
   id: number;
   kind: "single" | "multiple" | "essay";
   content: string;
+  images: string[];
   points: string;
   choices: ChoiceOut[] | null;
   choice_ids: number[];
@@ -588,6 +938,7 @@ export interface ReviewAnswer {
   position: number;
   kind: "single" | "multiple" | "essay";
   content: string;
+  images: string[];
   points: string;
   choices: ChoiceOut[];
   rubric: string;
@@ -607,6 +958,7 @@ export interface ReviewQuestion {
   id: number;
   kind: "single" | "multiple" | "essay";
   content: string;
+  images: string[];
   choices: ChoiceOut[];
   explanation: string;
 }
@@ -630,6 +982,15 @@ export interface ReviewSetDetail {
   questions: ReviewQuestion[];
 }
 
+export interface RoleIn {
+  role: "teacher" | "student" | "tutor";
+}
+
+export interface RosterName {
+  name: string;
+  taken: boolean;
+}
+
 export interface RosterRow {
   student_id: number;
   full_name: string;
@@ -638,7 +999,9 @@ export interface RosterRow {
   status: "not_started" | "in_progress" | "submitted";
   attempt_id: number | null;
   started_at: string | null;
+  deadline_at: string | null;
   submitted_at: string | null;
+  extra_minutes: number;
   answered: number;
   total: number;
   score: string | null;
@@ -697,6 +1060,26 @@ export interface SavedAnswer {
   text: string;
 }
 
+export interface SecondFactorCode {
+  code: string;
+}
+
+export interface SecondFactorOff {
+  password: string;
+  code?: string;
+}
+
+export interface SecondFactorSetup {
+  secret: string;
+  link: string;
+}
+
+export interface SecondFactorStatus {
+  enabled: boolean;
+  since: string | null;
+  recovery_left: number;
+}
+
 export interface SessionOut {
   id: number;
   created_at: string;
@@ -724,6 +1107,56 @@ export interface SiteInfo {
   classes: number;
   submissions: number;
   mail: boolean;
+  contact: string;
+  address: string;
+}
+
+export interface SystemStatus {
+  teachers: number;
+  students: number;
+  tutors: number;
+  locked: number;
+  open_requests: number;
+  online: number;
+  working: number;
+  waiting_ai: number;
+  database_bytes: number | null;
+  picture_bytes: number;
+  mail: boolean;
+  ai: boolean;
+  public_address: boolean;
+}
+
+export interface TeacherCodeIn {
+  code: string;
+}
+
+export interface TeacherRequestOut {
+  id: number;
+  status: "open" | "approved" | "rejected";
+  workplace: string;
+  note: string;
+  created_at: string;
+  decided_at: string | null;
+  reason: string;
+  proofs: ProofOut[];
+}
+
+export interface TeacherRequestRow {
+  id: number;
+  status: "open" | "approved" | "rejected";
+  workplace: string;
+  note: string;
+  created_at: string;
+  decided_at: string | null;
+  reason: string;
+  proofs: ProofOut[];
+  user_id: number;
+  full_name: string;
+  email: string;
+  registered_at: string;
+  reviewer: string | null;
+  earlier: number;
 }
 
 export interface TokenResponse {
@@ -735,8 +1168,15 @@ export interface UserResponse {
   id: number;
   full_name: string;
   email: string;
-  role: "teacher" | "student";
+  role: "teacher" | "student" | "tutor" | "admin";
   student_code: string;
+  email_verified_at: string | null;
+}
+
+export interface VerifyEmailIn {
+  email: string;
+  code: string;
+  password: string;
 }
 
 export interface Page<Item> {

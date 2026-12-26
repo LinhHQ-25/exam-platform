@@ -15,6 +15,9 @@ import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 import { ClassForm } from "./Classes";
 import Confirm from "../components/Confirm";
+import { errorText, shownEmail } from "../api";
+import { TextField } from "../components/Field";
+import { useShareOrigin } from "../share";
 
 type Tab = "sinh-vien" | "bai-tap" | "cai-dat";
 
@@ -79,11 +82,11 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
                   <Avatar name={member.full_name} />
                   <span className="person-text">
                     <span className="roster-name">{member.full_name}</span>
-                    <span className="roster-email-mobile">{member.student_code || member.email}</span>
+                    <span className="roster-email-mobile">{member.student_code || shownEmail(member.email)}</span>
                   </span>
                 </span>
               </td>
-              <td className="col-email">{member.email}</td>
+              <td className="col-email">{shownEmail(member.email)}</td>
               <td className="col-date">{formatDay(member.joined_at)}</td>
               <td className="col-action">
                 <button
@@ -142,12 +145,15 @@ export default function ClassDetailPage() {
   const [tab, setTab] = useState<Tab>("sinh-vien");
   const [confirm, setConfirm] = useState<"code" | "delete" | "leave" | Member | null>(null);
   const [saved, setSaved] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
   const { data, setData, error, loading, reload } = useLoad(() => classesApi.get(classId), [classId]);
-  useDocumentTitle(data ? `Lớp ${data.name}` : "Lớp học");
+  const origin = useShareOrigin();
+  const [typed, setTyped] = useState("");
+  useDocumentTitle(data ? `Lớp ${data.name}` : "Lớp học phần");
 
   if (!user) return null;
   if (loading && !data) return <PageLoading inline />;
-  if (error || !data) {
+  if (error?.status === 404 || !data) {
     return (
       <div className="page">
         <EmptyState title={error?.status === 404 ? "Không tìm thấy lớp" : "Không tải được lớp"}>
@@ -165,6 +171,15 @@ export default function ClassDetailPage() {
   }
 
   const isOwner = data.code !== null;
+
+  async function archive(archived: boolean) {
+    setArchiveError("");
+    try {
+      setData(await classesApi.update(classId, { archived }));
+    } catch (caught) {
+      setArchiveError(errorText(caught));
+    }
+  }
   const justCreated = params.get("moi") === "1";
   const removing = confirm && typeof confirm === "object" ? confirm : null;
 
@@ -202,18 +217,26 @@ export default function ClassDetailPage() {
           <p className="class-hero-subject">
             {data.course_name ?? "Chưa gắn học phần"}, {termText(data).toLowerCase()}
           </p>
-          <h1 className="page-title">Lớp {data.name}</h1>
+          <h1 className="page-title">
+            Lớp {data.name} {data.archived && <span className="status-pill status-muted">Đã lưu trữ</span>}
+          </h1>
           <p className="page-intro">
             {isOwner ? `${data.student_count} sinh viên` : `Giảng viên ${data.teacher_name}`}
           </p>
         </div>
-        {isOwner ? (
+        {isOwner && data.archived ? (
+          <div className="share share-student">
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => void archive(false)}>
+              Mở lại lớp
+            </button>
+          </div>
+        ) : isOwner ? (
           <div className="share">
             <p className="share-label">Mã lớp</p>
             <p className="share-code">{data.code}</p>
             <div className="share-actions">
               <CopyButton text={data.code!} label="Sao chép mã" />
-              <CopyButton text={inviteLink(data.code!)} label="Sao chép đường dẫn mời" />
+              <CopyButton text={inviteLink(data.code!, origin)} label="Sao chép đường dẫn mời" />
               <button type="button" className="btn btn-quiet btn-small" onClick={() => setConfirm("code")}>
                 Đổi mã
               </button>
@@ -285,11 +308,33 @@ export default function ClassDetailPage() {
                 {saved ? "Đã lưu thay đổi." : ""}
               </p>
             </section>
+            <section className="settings-block" aria-labelledby="luu-tru-lop">
+              <h2 id="luu-tru-lop" className="section-title">
+                {data.archived ? "Lớp đang lưu trữ" : "Lưu trữ lớp"}
+              </h2>
+              <p>
+                {data.archived
+                  ? "Lớp không nằm trong danh sách đang dạy và không nhận thêm sinh viên. Bài làm và điểm vẫn xem được."
+                  : "Dùng khi hết học kỳ. Lớp rời khỏi danh sách đang dạy và không nhận thêm sinh viên; bài làm và điểm giữ nguyên, mở lại lúc nào cũng được."}
+              </p>
+              <button type="button" className="btn btn-secondary" onClick={() => void archive(!data.archived)}>
+                {data.archived ? "Mở lại lớp" : "Lưu trữ lớp"}
+              </button>
+              {archiveError && (
+                <p className="field-error" role="alert">
+                  {archiveError}
+                </p>
+              )}
+            </section>
             <section className="settings-block danger-zone" aria-labelledby="xoa-lop">
               <h2 id="xoa-lop" className="section-title">
                 Xoá lớp
               </h2>
-              <p>Sinh viên sẽ không còn thấy lớp này. Thao tác này không hoàn tác được.</p>
+              <p>
+                {data.submission_count > 0
+                  ? `Xoá lớp là xoá luôn ${data.submission_count} bài đã nộp cùng điểm của chúng, không lấy lại được. Muốn giữ điểm thì dùng Lưu trữ lớp.`
+                  : "Sinh viên sẽ không còn thấy lớp này. Thao tác này không hoàn tác được."}
+              </p>
               <button type="button" className="btn btn-danger-outline" onClick={() => setConfirm("delete")}>
                 Xoá lớp {data.name}
               </button>
@@ -337,11 +382,22 @@ export default function ClassDetailPage() {
         danger
         onClose={() => setConfirm(null)}
         onConfirm={async () => {
-          await classesApi.remove(data.id);
+          await classesApi.remove(data.id, typed);
           navigate("/lop-hoc", { replace: true });
         }}
       >
-        Lớp, danh sách {data.student_count} sinh viên và các bài đã giao cho lớp sẽ bị xoá vĩnh viễn. Không thể hoàn tác.
+        <p>
+          Lớp, danh sách {data.student_count} sinh viên và các bài đã giao
+          {data.submission_count > 0 && (
+            <>
+              , cùng <b>{data.submission_count} bài đã nộp</b>
+            </>
+          )}{" "}
+          sẽ bị xoá vĩnh viễn. Không thể hoàn tác.
+        </p>
+        {data.submission_count > 0 && (
+          <TextField label={`Gõ “${data.name}” để xác nhận`} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        )}
       </Confirm>
 
       <Confirm

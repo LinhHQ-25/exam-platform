@@ -6,7 +6,10 @@ import VerdictForm, { VerdictPill } from "../components/VerdictForm";
 import { assignmentsApi, dateTime, integrityApi, LETTERS, points, type ComparedAttempts, type IntegrityPerson } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import RichText from "../components/RichText";
+import Figures from "../components/Figures";
+import { withoutMath } from "../richText";
+import PageProblem from "../components/PageProblem";
 
 type Row = ComparedAttempts["answers"][number];
 type View = "wrong" | "same" | "all";
@@ -43,19 +46,7 @@ export default function CompareAttemptsPage() {
   useDocumentTitle("So hai bài làm");
 
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404 || error?.status === 422) return <NotFoundPage />;
-  if (!data) {
-    return (
-      <div className="page">
-        <div className="alert alert-danger" role="alert">
-          {error?.message}{" "}
-          <button type="button" className="text-button" onClick={() => void reload()}>
-            Thử lại
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!data) return <PageProblem error={error} onRetry={() => void reload()} />;
   const wrong = data.answers.filter((row) => row.same_wrong);
   const same = data.answers.filter((row) => row.same);
   const views: { id: View; label: string; rows: Row[] }[] = [
@@ -98,8 +89,9 @@ export default function CompareAttemptsPage() {
           {rows.map((row) => (
             <li key={row.question_id} className={row.same_wrong ? "is-same-wrong" : undefined}>
               <p className="compare-question">
-                <b>Câu {row.position}.</b> {row.content}
+                <b>Câu {row.position}.</b> <RichText text={row.content} />
               </p>
+              <Figures images={row.images} label={`câu ${row.position}`} />
               <div className="compare-picks">
                 {[row.first, row.second].map((ids, index) => (
                   <span key={index} className={ids.length === 0 ? "pick is-blank" : isRight(row, ids) ? "pick is-right" : "pick is-wrong"}>
@@ -110,7 +102,7 @@ export default function CompareAttemptsPage() {
               </div>
               {row.same && (
                 <p className="compare-share">
-                  Cùng chọn: {row.choices.filter((choice) => row.first.includes(choice.id)).map((choice) => choice.content).join("; ")}.{" "}
+                  Cùng chọn: {row.choices.filter((choice) => row.first.includes(choice.id)).map((choice) => withoutMath(choice.content)).join("; ")}.{" "}
                   <b>{Math.round(row.picked_share * 100)}%</b> cả lớp chọn như vậy.
                 </p>
               )}

@@ -2,14 +2,14 @@ import os
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import audit, mailer, passwords, ratelimit
-from app.api import Id, Page, whole
+from app import audit, email_codes, mailer, passwords, ratelimit, second_factor
+from app.api import CodedError, Id, Page, whole
 from app.context import client_ip
 from app.database import get_db
 from app.models import PasswordReset, User, UserSession
@@ -18,11 +18,14 @@ from app.schemas import (
     CurrentSession,
     ForgotPasswordRequest,
     ProfileUpdate,
+    RegisterOut,
     RegisterRequest,
+    ResetByLinkRequest,
     ResetPasswordRequest,
     SessionOut,
     TokenResponse,
     UserResponse,
+    VerifyEmailIn,
 )
 from app.security import (
     clear_cookie,
@@ -44,8 +47,16 @@ router = APIRouter(prefix="/auth", tags=["Tài khoản"])
 RESET_LIFETIME = timedelta(minutes=30)
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def may_send(db: Session) -> None:
+    """Mỗi địa chỉ mạng chỉ yêu cầu được chừng này thư mỗi giờ."""
+    ip = client_ip.get()
+    ratelimit.codes_by_ip.check(db, ip)
+    ratelimit.codes_by_ip.hit(db, ip)
+
+
+@router.post("/register", response_model=RegisterOut, status_code=status.HTTP_201_CREATED)
 def register(data: RegisterRequest, db: Session = Depends(get_db)):
+    """Máy chủ có gửi thư thì `needs_code` là true: nhập mã trong thư ở /auth/verify-email rồi mới đăng nhập được."""
     ip = client_ip.get()
     ratelimit.register_by_ip.check(db, ip)
     ratelimit.register_by_ip.hit(db, ip)
@@ -58,13 +69,18 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Mã giảng viên không đúng")
     passwords.check(data.password, data.email, "password")
 
-    user = User(
-        full_name=" ".join(data.full_name.split()),
-        email=data.email.lower(),
-        password_hash=hash_password(data.password),
-        role=data.role,
-        student_code=(data.student_code or "").strip().upper() if data.role == "student" else "",
-    )
+    by_mail = mailer.enabled()
+    email = data.email.lower()
+    if by_mail:
+        may_send(db)
+        ratelimit.codes_by_email.check(db, email)  # không gửi được mã nữa thì đừng ghi đè lần đăng ký trước
+    # Lần đăng ký trước với email này chưa từng nhập mã thì chưa ai chứng minh được là chủ hộp thư: cho đăng ký đè lên.
+    user = db.scalar(select(User).where(User.email == email, User.must_verify.is_(True)).with_for_update()) or User(email=email)
+    user.full_name = " ".join(data.full_name.split())
+    user.password_hash = hash_password(data.password)
+    user.role = data.role
+    user.student_code = (data.student_code or "").strip().upper() if data.role == "student" else ""
+    user.must_verify = by_mail
     db.add(user)
     try:
         db.flush()
@@ -73,7 +89,36 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email đã được đăng ký") from None
     audit.record(db, user, "register", "user", user.id, role=user.role)
     db.commit()
-    return user
+    if by_mail:
+        email_codes.send(db, user, "verify", user.email)
+    return RegisterOut(**UserResponse.model_validate(user).model_dump(), needs_code=by_mail)
+
+
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
+def verify_email(data: VerifyEmailIn, db: Session = Depends(get_db)):
+    """Bước cuối khi đăng ký: nhập mã vừa nhận trong thư.
+
+    Phải kèm mật khẩu: người khác có thể đăng ký đè bằng cùng email trong lúc chủ hộp thư đang chờ mã. Không kiểm thì
+    chủ hộp thư tự tay xác nhận một tài khoản mang mật khẩu của kẻ đó.
+    """
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    email_codes.accept(db, user, "verify", data.code)
+    if not verify_password(data.password, user.password_hash):
+        db.commit()  # mã đã dùng thì bỏ
+        raise CodedError(status.HTTP_409_CONFLICT, "registration_replaced", "Có người vừa đăng ký lại bằng email này với mật khẩu khác. Hãy đăng ký lại.")
+    user.email_verified_at, user.must_verify = now(), False
+    audit.record(db, user, "email_verified", "user", user.id)
+    db.commit()
+
+
+@router.post("/resend-code", status_code=status.HTTP_204_NO_CONTENT)
+def resend_code(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Gửi lại mã đăng ký. Luôn trả lời như nhau, dù email này có đang chờ xác nhận hay không."""
+    need_mail()
+    may_send(db)
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if user is not None and user.must_verify:
+        email_codes.send(db, user, "verify", user.email)
 
 
 def known_address(db: Session, user: User | None, ip: str) -> bool:
@@ -87,6 +132,7 @@ def login(
     request: Request,
     response: Response,
     form: OAuth2PasswordRequestForm = Depends(),
+    otp: str = Form(default="", max_length=20, description="Mã xác thực hai lớp hoặc mã khôi phục, nếu tài khoản đã bật"),
     db: Session = Depends(get_db),
 ):
     email = form.username.strip().lower()
@@ -107,7 +153,10 @@ def login(
             db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Email hoặc mật khẩu không đúng")
     if user.locked_at is not None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tài khoản này đang bị khoá. Liên hệ người quản trị.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tài khoản này đang bị khoá. Liên hệ quản trị viên.")
+    if user.must_verify and mailer.enabled():
+        raise CodedError(status.HTTP_403_FORBIDDEN, "email_unverified", "Email chưa được xác nhận. Nhập mã trong thư đã gửi cho bạn.")
+    second_factor.require(db, user, otp)
     ratelimit.login_failures.clear(db, key)
     close_current_session(db, request)
     token = open_session(db, user)
@@ -176,6 +225,7 @@ def change_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mật khẩu hiện tại không đúng")
     passwords.check(data.new_password, user.email, "new_password")
     user.password_hash = hash_password(data.new_password)
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
     closed = close_other_sessions(db, user, keep=session.id)
     audit.record(db, user, "password_changed", "user", user.id, sessions_closed=closed)
     db.commit()
@@ -190,47 +240,54 @@ def new_reset_link(db: Session, user: User) -> str:
     return f"{mailer.public_url()}/dat-lai-mat-khau#{token}"
 
 
+def need_mail() -> None:
+    if not mailer.enabled():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Máy chủ chưa bật gửi thư. Liên hệ quản trị viên để được giúp.")
+
+
 @router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
 def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    """Luôn trả lời như nhau, để không ai dùng đường này dò xem email nào có tài khoản."""
-    if not mailer.enabled():
-        raise HTTPException(status.HTTP_409_CONFLICT, "Máy chủ chưa bật gửi thư. Liên hệ người quản trị để đặt lại mật khẩu.")
-    email, ip = data.email.lower(), client_ip.get()
-    ratelimit.reset_by_ip.check(db, ip)
-    ratelimit.reset_by_ip.hit(db, ip)
-    if ratelimit.reset_by_email.wait(db, email):
-        return
-    ratelimit.reset_by_email.hit(db, email)
-    user = db.scalar(select(User).where(User.email == email))
+    """Gửi mã đặt lại mật khẩu. Luôn trả lời như nhau, để không ai dùng đường này dò xem email nào có tài khoản."""
+    need_mail()
+    may_send(db)
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
     if user is None or user.locked_at is not None:
         return
-    link = new_reset_link(db, user)
     audit.record(db, user, "password_reset_requested", "user", user.id)
+    email_codes.send(db, user, "reset", user.email)
+
+
+def set_new_password(db: Session, user: User, password: str) -> None:
+    passwords.check(password, user.email, "new_password")
+    user.password_hash = hash_password(password)
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    closed = close_other_sessions(db, user, keep=None)
+    audit.record(db, user, "password_reset", "user", user.id, sessions_closed=closed)
     db.commit()
-    mailer.send(
-        user.email,
-        "Đặt lại mật khẩu Exam Platform",
-        f"Chào {user.full_name},\n\nMở đường dẫn dưới đây để đặt mật khẩu mới. Đường dẫn dùng được một lần, trong 30 phút.\n\n"
-        f"{link}\n\nNếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu hiện tại vẫn giữ nguyên.\n",
-    )
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Đặt mật khẩu mới bằng mã nhận qua thư."""
+    user = db.scalar(select(User).where(User.email == data.email.lower(), User.locked_at.is_(None)))
+    # Mật khẩu mới không đạt thì báo trước khi dùng mã, để người dùng sửa lại mà không phải xin mã khác.
+    passwords.check(data.new_password, data.email, "new_password")
+    email_codes.accept(db, user, "reset", data.code)
+    user.email_verified_at, user.must_verify = user.email_verified_at or now(), False
+    set_new_password(db, user, data.new_password)
+
+
+@router.post("/reset-by-link", status_code=status.HTTP_204_NO_CONTENT)
+def reset_by_link(data: ResetByLinkRequest, db: Session = Depends(get_db)):
+    """Đặt mật khẩu mới bằng đường dẫn quản trị viên cấp, dùng khi máy chủ không gửi được thư."""
     ip = client_ip.get()
     ratelimit.reset_failures.check(db, ip)
     ticket = db.scalar(select(PasswordReset).where(PasswordReset.token_hash == hash_token(data.token)).with_for_update())
-    if ticket is None or aware(ticket.expires_at) <= now():
+    if ticket is None or aware(ticket.expires_at) <= now() or ticket.user.locked_at is not None:
         db.rollback()
         ratelimit.reset_failures.hit(db, ip)
-        raise HTTPException(status.HTTP_409_CONFLICT, "Đường dẫn đã dùng rồi hoặc đã hết hạn. Hãy yêu cầu đường dẫn mới.")
-    user = ticket.user
-    passwords.check(data.new_password, user.email, "new_password")
-    user.password_hash = hash_password(data.new_password)
-    db.delete(ticket)
-    closed = close_other_sessions(db, user, keep=None)
-    audit.record(db, user, "password_reset", "user", user.id, sessions_closed=closed)
-    db.commit()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đường dẫn đã dùng rồi hoặc đã hết hạn. Hãy xin quản trị viên đường dẫn mới.")
+    set_new_password(db, ticket.user, data.new_password)
 
 
 @router.get("/sessions", response_model=Page[SessionOut])

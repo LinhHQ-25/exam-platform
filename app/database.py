@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv()
@@ -40,9 +40,19 @@ POOL_OVERFLOW = CONNECTIONS - POOL_SIZE
 MAX_REQUESTS = CONNECTIONS - min(5, CONNECTIONS // 4)
 
 
+def enforce_links(engine):
+    """SQLite mặc định bỏ qua khoá ngoại; bật lên để xoá dữ liệu cho cùng kết quả với PostgreSQL."""
+
+    @event.listens_for(engine, "connect")
+    def on_connect(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    return engine
+
+
 def make_engine(url: URL | str):
     if str(url).startswith("sqlite"):
-        return create_engine(url)
+        return enforce_links(create_engine(url))
     return create_engine(
         url,
         pool_pre_ping=True,

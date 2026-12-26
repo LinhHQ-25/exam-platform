@@ -1,10 +1,11 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
-import { ApiError, EMAIL_PATTERN } from "../api";
+import { api, ApiError, EMAIL_PATTERN } from "../api";
 import { useAuth } from "../auth";
 import AuthLayout from "../components/AuthLayout";
 import Button from "../components/Button";
+import EmailCodeStep from "../components/EmailCodeStep";
 import { PasswordField, TextField } from "../components/Field";
 import { useDocumentTitle } from "../useDocumentTitle";
 
@@ -16,16 +17,38 @@ interface Errors {
 export default function LoginPage() {
   useDocumentTitle("Đăng nhập");
   const { login, notice, clearNotice } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const location = useLocation(); // nhớ trang đang định vào, ví dụ đường dẫn mời vào lớp, kể cả khi phải đăng ký trước
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [step, setStep] = useState<"password" | "otp" | "email">("password");
+  const [otp, setOtp] = useState("");
+  const [otpError, setOtpError] = useState("");
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  async function enter(otp = "") {
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password, otp);
+      // Trang đăng nhập tự chuyển đi khi đã có người dùng, tới trang đang xem dở hoặc trang chính của từng vai trò.
+    } catch (error) {
+      setSubmitting(false);
+      const code = error instanceof ApiError ? error.code : "";
+      if (code === "second_factor_required") return setStep("otp");
+      if (code === "second_factor_wrong") return setOtpError((error as ApiError).message);
+      if (code === "email_unverified") {
+        setStep("email");
+        await api("/auth/resend-code", { json: { email: email.trim() } }).catch(() => undefined);
+        return;
+      }
+      setStep("password");
+      setFormError(error instanceof ApiError ? error.message : "Đăng nhập không thành công. Thử lại.");
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -39,19 +62,66 @@ export default function LoginPage() {
     setErrors(next);
     if (next.email) return emailRef.current?.focus();
     if (next.password) return passwordRef.current?.focus();
-
-    setSubmitting(true);
-    try {
-      await login(email.trim(), password);
-      const from = (location.state as { from?: string } | null)?.from ?? "/tong-quan";
-      navigate(from, { replace: true });
-    } catch (error) {
-      setFormError(error instanceof ApiError ? error.message : "Đăng nhập không thành công. Thử lại.");
-      setSubmitting(false);
-    }
+    await enter();
   }
 
   const message = formError || notice;
+
+  if (step === "email")
+    return (
+      <AuthLayout>
+        <EmailCodeStep email={email.trim()} password={password} onVerified={() => enter()} onBack={() => setStep("password")} />
+      </AuthLayout>
+    );
+
+  if (step === "otp")
+    return (
+      <AuthLayout>
+        <form
+          className="auth-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            setOtpError("");
+            if (otp.replace(/\s/g, "").length < 6) return setOtpError("Nhập mã sáu số, hoặc một mã khôi phục.");
+            void enter(otp);
+          }}
+        >
+          <h1 className="page-title">Xác thực hai lớp</h1>
+          <p className="page-intro">Mở ứng dụng xác thực trên điện thoại và nhập mã đang hiện.</p>
+          <TextField
+            label="Mã xác thực"
+            autoFocus
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            maxLength={20}
+            hint="Mất điện thoại? Nhập một mã khôi phục bạn đã lưu lúc bật."
+            value={otp}
+            onChange={(event) => {
+              setOtpError("");
+              setOtp(event.target.value);
+            }}
+            error={otpError}
+          />
+          <Button type="submit" block loading={submitting}>
+            {submitting ? "Đang kiểm tra" : "Đăng nhập"}
+          </Button>
+          <p className="auth-switch">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setOtp("");
+                setOtpError("");
+                setStep("password");
+              }}
+            >
+              Đăng nhập tài khoản khác
+            </button>
+          </p>
+        </form>
+      </AuthLayout>
+    );
 
   return (
     <AuthLayout>
@@ -94,7 +164,10 @@ export default function LoginPage() {
         </Button>
 
         <p className="auth-switch">
-          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký</Link>
+          Chưa có tài khoản?{" "}
+          <Link to="/dang-ky" state={location.state}>
+            Đăng ký
+          </Link>. Có mã phòng? <Link to="/vao-thi">Vào thi bằng mã</Link>
         </p>
       </form>
     </AuthLayout>

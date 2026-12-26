@@ -1,31 +1,31 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.api import Id, Input
+from app.api import Id, Input, Moment, Words
 
 
 STUDENT_CODE = r"^\s*[A-Za-z0-9][A-Za-z0-9.\-]{3,19}\s*$"
 
 
-Role = Literal["teacher", "student"]
+Role = Literal["teacher", "student", "tutor", "admin"]
 QuestionKind = Literal["single", "multiple", "essay"]
 GradeStatus = Literal["auto", "waiting_ai", "needs_review", "reviewed"]
 
 
 class RegisterRequest(Input):
-    full_name: str = Field(min_length=2, max_length=100)
+    full_name: Words(2, 100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    role: Role = "student"
+    role: Literal["teacher", "student", "tutor"] = "student"  # tài khoản quản trị chỉ tạo được từ máy chủ
     teacher_code: str | None = Field(default=None, max_length=200)
     student_code: str | None = Field(default=None, pattern=STUDENT_CODE)
 
 
 class ProfileUpdate(Input):
-    full_name: str | None = Field(default=None, min_length=2, max_length=100)
+    full_name: Words(2, 100) | None = None
     student_code: str | None = Field(default=None, pattern=STUDENT_CODE)
 
 
@@ -38,7 +38,23 @@ class ForgotPasswordRequest(Input):
     email: EmailStr
 
 
-class ResetPasswordRequest(Input):
+SixDigits = Annotated[str, Field(pattern=r"^\s*\d{3}\s?\d{3}\s*$")]
+
+
+class EmailCodeIn(Input):
+    email: EmailStr
+    code: SixDigits
+
+
+class VerifyEmailIn(EmailCodeIn):
+    password: str = Field(min_length=1, max_length=128, description="Mật khẩu vừa đặt khi đăng ký")
+
+
+class ResetPasswordRequest(EmailCodeIn):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ResetByLinkRequest(Input):
     token: str = Field(min_length=20, max_length=100)
     new_password: str = Field(min_length=8, max_length=128)
 
@@ -51,6 +67,56 @@ class UserResponse(BaseModel):
     email: str
     role: Role
     student_code: str
+    email_verified_at: datetime | None = None
+
+
+class EmailChangeIn(Input):
+    email: EmailStr
+    password: str = Field(max_length=128)
+
+
+class ConfirmCodeIn(Input):
+    purpose: Literal["verify", "change"]
+    code: SixDigits
+
+
+class RegisterOut(UserResponse):
+    needs_code: bool  # còn phải nhập mã gửi trong thư
+
+
+class TeacherCodeIn(Input):
+    code: Words(1, 200)
+
+
+class PasswordOnly(Input):
+    password: str = Field(max_length=128)
+
+
+class SecondFactorStatus(BaseModel):
+    enabled: bool
+    since: datetime | None
+    recovery_left: int
+
+
+class SecondFactorSetup(BaseModel):
+    secret: str  # để gõ tay khi không quét được mã
+    link: str  # nội dung mã QR
+
+
+class SecondFactorCode(Input):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class RecoveryCodes(BaseModel):
+    codes: list[str]  # chỉ hiện một lần
+
+
+class SecondFactorOff(PasswordOnly):
+    code: str = Field(default="", max_length=20)
+
+
+class CloseAccountIn(SecondFactorOff):
+    pass
 
 
 class TokenResponse(BaseModel):
@@ -76,12 +142,14 @@ class HistoryDetail(BaseModel):
     old: Decimal | None = None
     new: Decimal | None = None
     ai: Decimal | None = None
+    minutes: int | None = None
+    reason: str | None = None
 
 
 class HistoryEntry(BaseModel):
     at: datetime
     actor: str
-    action: Literal["graded", "ai_requested", "appeal_resolved", "key_changed"]
+    action: Literal["graded", "ai_requested", "appeal_resolved", "key_changed", "attempt_extended", "attempt_reopened"]
     detail: HistoryDetail
 
 
@@ -90,17 +158,18 @@ SCHOOL_YEAR = Field(pattern=r"^\d{4}-\d{4}$")
 
 
 class ClassCreate(Input):
-    name: str = Field(min_length=1, max_length=100)
+    name: Words(1, 100)
     course_id: Id | None = None
     term: int = TERM
     school_year: str = SCHOOL_YEAR
 
 
 class ClassUpdate(Input):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Words(1, 100) | None = None
     course_id: Id | None = None
     term: int | None = Field(default=None, ge=1, le=3)
     school_year: str | None = Field(default=None, pattern=r"^\d{4}-\d{4}$")
+    archived: bool | None = None
 
 
 class JoinRequest(Input):
@@ -127,23 +196,25 @@ class ClassSummary(BaseModel):
     student_count: int
     code: str | None = None
     created_at: datetime
+    archived: bool
 
 
 class ClassDetail(ClassSummary):
     members: list[MemberResponse]
+    submission_count: int  # số bài đã nộp, sẽ mất theo khi xoá lớp
 
 
 # ---------- Học phần ----------
 
 
 class CourseCreate(Input):
-    name: str = Field(min_length=2, max_length=150)
-    code: str = Field(default="", max_length=20)
+    name: Words(2, 150)
+    code: Words(0, 20) = ""
 
 
 class CourseUpdate(Input):
-    name: str | None = Field(default=None, min_length=2, max_length=150)
-    code: str | None = Field(default=None, max_length=20)
+    name: Words(2, 150) | None = None
+    code: Words(0, 20) | None = None
 
 
 class CourseResponse(BaseModel):
@@ -157,6 +228,19 @@ class CourseResponse(BaseModel):
     created_at: datetime
 
 
+# ---------- Hình trong câu hỏi ----------
+
+PictureId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class PictureOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    width: int
+    height: int
+
+
 # ---------- Câu hỏi ----------
 
 
@@ -168,12 +252,17 @@ class ChoiceIn(Input):
 
 class QuestionIn(Input):
     kind: QuestionKind
-    chapter: str = Field(default="", max_length=150)
+    chapter: Words(0, 150) = ""
     difficulty: int = Field(default=2, ge=1, le=3)
-    content: str = Field(min_length=1, max_length=10000)
-    explanation: str = Field(default="", max_length=10000)
-    rubric: str = Field(default="", max_length=10000)
+    content: Words(1, 10000)
+    explanation: Words(0, 10000) = ""
+    rubric: Words(0, 10000) = ""
+    images: list[PictureId] = Field(default_factory=list, max_length=6)
     choices: list[ChoiceIn] = Field(default_factory=list, max_length=8)
+
+
+class QuestionsIn(Input):
+    questions: list[QuestionIn] = Field(min_length=1, max_length=200)
 
 
 class ChoiceOut(BaseModel):
@@ -195,11 +284,24 @@ class QuestionOut(BaseModel):
     content: str
     explanation: str
     rubric: str
+    images: list[str]
     archived: bool
     choices: list[ChoiceOut]
     used_in_exams: int = 0
     regraded: int = 0  # số bài được chấm lại sau khi đổi đáp án
     updated_at: datetime
+
+
+class ChapterCount(BaseModel):
+    chapter: str  # rỗng là chưa ghi chương
+    count: int
+
+
+class QuestionFigures(BaseModel):
+    total: int
+    kinds: list[int]  # một đáp án, nhiều đáp án, tự luận
+    difficulties: list[int]  # dễ, trung bình, khó
+    chapters: list[ChapterCount]
 
 
 class ImportResult(BaseModel):
@@ -223,8 +325,8 @@ class ExamItemIn(Input):
 
 
 class ExamIn(Input):
-    title: str = Field(min_length=2, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    title: Words(2, 200)
+    description: Words(0, 2000) = ""
     items: list[ExamItemIn] = Field(min_length=1, max_length=200)
 
 
@@ -276,9 +378,9 @@ ShowResult = Literal["after_submit", "after_close", "never"]
 class AssignmentIn(Input):
     exam_id: Id
     class_id: Id
-    title: str | None = Field(default=None, max_length=200)
-    opens_at: datetime
-    closes_at: datetime
+    title: Words(0, 200) | None = None
+    opens_at: Moment
+    closes_at: Moment
     duration_minutes: int = Field(ge=1, le=600)
     shuffle_questions: bool = True
     shuffle_choices: bool = True
@@ -286,12 +388,13 @@ class AssignmentIn(Input):
     proctoring: bool = False
     open_book: bool = False
     allow_review: bool = False
+    appeal_days: int = Field(default=7, ge=0, le=60)
 
 
 class AssignmentUpdate(Input):
-    title: str | None = Field(default=None, min_length=2, max_length=200)
-    opens_at: datetime | None = None
-    closes_at: datetime | None = None
+    title: Words(2, 200) | None = None
+    opens_at: Moment | None = None
+    closes_at: Moment | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=600)
     shuffle_questions: bool | None = None
     shuffle_choices: bool | None = None
@@ -299,6 +402,19 @@ class AssignmentUpdate(Input):
     proctoring: bool | None = None
     open_book: bool | None = None
     allow_review: bool | None = None
+    appeal_days: int | None = Field(default=None, ge=0, le=60)
+
+
+class CloseIn(Input):
+    collect: bool = False  # thu luôn bài của người đang làm
+
+
+class ExtendIn(Input):
+    minutes: int = Field(ge=1, le=120)
+
+
+class ReopenIn(ExtendIn):
+    reason: Words(5, 300)
 
 
 class AssignmentOut(BaseModel):
@@ -308,6 +424,7 @@ class AssignmentOut(BaseModel):
     class_name: str
     course_name: str | None
     title: str
+    description: str  # lời dặn của giảng viên ghi trong đề
     opens_at: datetime
     closes_at: datetime
     duration_minutes: int
@@ -317,6 +434,7 @@ class AssignmentOut(BaseModel):
     proctoring: bool
     open_book: bool
     allow_review: bool
+    appeal_days: int
     question_count: int
     total_points: Decimal
     state: Literal["upcoming", "open", "closed"]
@@ -338,12 +456,12 @@ class AssignmentOut(BaseModel):
 
 class AppealIn(Input):
     question_id: Id
-    reason: str = Field(min_length=10, max_length=2000)
+    reason: Words(10, 2000)
 
 
 class AppealResolve(Input):
     points: Decimal = Field(ge=0, le=100, decimal_places=2)
-    reply: str = Field(min_length=5, max_length=2000)
+    reply: Words(5, 2000)
 
 
 class AppealBrief(BaseModel):
@@ -383,6 +501,7 @@ class AttemptQuestion(BaseModel):
     id: int
     kind: QuestionKind
     content: str
+    images: list[str]
     points: Decimal
     choices: list[AttemptChoice]
 
@@ -406,6 +525,14 @@ class AttemptOut(BaseModel):
     open_book: bool
     questions: list[AttemptQuestion]
     answers: list[SavedAnswer]
+
+
+class AttemptClock(BaseModel):
+    """Trang làm bài hỏi định kỳ, để nhận ngay giờ được cộng thêm hoặc lệnh thu bài."""
+
+    deadline_at: datetime
+    server_time: datetime
+    submitted: bool
 
 
 class AnswerIn(Input):
@@ -437,6 +564,7 @@ class ResultQuestion(BaseModel):
     id: int
     kind: QuestionKind
     content: str
+    images: list[str]
     points: Decimal
     choices: list[ChoiceOut] | None
     choice_ids: list[int]
@@ -458,6 +586,7 @@ class AttemptResult(BaseModel):
     score10: Decimal | None
     pending: int
     details_visible: bool
+    appeal_until: datetime | None  # hạn gửi phúc khảo; trống khi không nhận hoặc chưa có điểm
     questions: list[ResultQuestion]
 
 
@@ -472,7 +601,9 @@ class RosterRow(BaseModel):
     status: Literal["not_started", "in_progress", "submitted"]
     attempt_id: int | None
     started_at: datetime | None
+    deadline_at: datetime | None
     submitted_at: datetime | None
+    extra_minutes: int
     answered: int
     total: int
     score: Decimal | None
@@ -487,6 +618,7 @@ class ReviewAnswer(BaseModel):
     position: int
     kind: QuestionKind
     content: str
+    images: list[str]
     points: Decimal
     choices: list[ChoiceOut]
     rubric: str
@@ -521,7 +653,7 @@ class AttemptReview(BaseModel):
 
 class GradeIn(Input):
     points: Decimal = Field(ge=0, le=100, decimal_places=2)
-    feedback: str = Field(default="", max_length=5000)
+    feedback: Words(0, 5000) = ""
 
 
 # ---------- Phân tích đề ----------
@@ -546,6 +678,7 @@ class QuestionStat(BaseModel):
     chapter: str
     difficulty: int
     content: str
+    images: list[str]
     points: Decimal
     answered: int  # số bài đã có điểm cho câu này
     blank: int
@@ -637,13 +770,14 @@ class IntegrityReviewIn(Input):
     first_id: Id
     second_id: Id | None = None
     verdict: Verdict | None  # None là bỏ kết luận cũ
-    note: str = Field(default="", max_length=1000)
+    note: Words(0, 1000) = ""
 
 
 class ComparedAnswer(BaseModel):
     question_id: int
     position: int
     content: str
+    images: list[str]
     choices: list[ChoiceOut]
     first: list[int]
     second: list[int]
@@ -664,7 +798,7 @@ class ComparedAttempts(BaseModel):
 
 class Notice(BaseModel):
     id: str
-    kind: Literal["assignment", "score", "appeal", "review", "closed"]
+    kind: Literal["assignment", "score", "appeal", "review", "closed", "request"]
     title: str
     detail: str
     to: str
@@ -701,12 +835,256 @@ class ReviewQuestion(BaseModel):
     id: int
     kind: QuestionKind
     content: str
+    images: list[str]
     choices: list[ChoiceOut]
     explanation: str
 
 
 class ReviewSetDetail(ReviewSet):
     questions: list[ReviewQuestion]
+
+
+# ---------- Xác nhận giảng viên ----------
+
+RequestStatus = Literal["open", "approved", "rejected"]
+
+
+class ProofOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    filename: str
+    media_type: str
+    size: int
+
+
+class TeacherRequestOut(BaseModel):
+    id: int
+    status: RequestStatus
+    workplace: str
+    note: str
+    created_at: datetime
+    decided_at: datetime | None
+    reason: str
+    proofs: list[ProofOut]
+
+
+class MyTeacherRequest(BaseModel):
+    request: TeacherRequestOut | None
+
+
+class TeacherRequestRow(TeacherRequestOut):
+    user_id: int
+    full_name: str
+    email: str
+    registered_at: datetime
+    reviewer: str | None
+    earlier: int  # số lần gửi trước đó của cùng người
+
+
+class RejectIn(Input):
+    reason: Words(5, 500)
+
+
+# ---------- Kiểm tra nhanh ----------
+
+QuickKind = Literal["single", "multiple", "short"]
+QuickMode = Literal["together", "anytime"]
+QuickState = Literal["draft", "open", "running", "ended"]
+QuickShow = Literal["all", "score", "end"]
+QuickOption = Annotated[str, Field(min_length=1, max_length=1000)]
+QuickName = Words(2, 80)
+
+
+class QuickQuestionIn(Input):
+    kind: QuickKind
+    text: Words(1, 5000)
+    images: list[PictureId] = Field(default_factory=list, max_length=6)
+    options: list[QuickOption] = Field(default_factory=list, max_length=8)
+    answers: list[Annotated[int, Field(ge=1, le=8)]] = Field(default_factory=list, max_length=8)  # số thứ tự phương án đúng, từ 1
+    accepts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(default_factory=list, max_length=10)
+    explanation: Words(0, 5000) = ""
+
+
+class QuickQuestion(BaseModel):
+    id: int
+    kind: QuickKind
+    text: str
+    images: list[str]
+    options: list[str]
+    answers: list[int]
+    accepts: list[str]
+    explanation: str
+
+
+class QuickTestIn(Input):
+    title: Words(2, 200)
+    mode: QuickMode = "together"
+    duration_minutes: int = Field(default=15, ge=1, le=300)
+    shuffle: bool = True
+    show_result: QuickShow = "score"
+    ends_at: Moment | None = None  # hạn chót, chỉ dùng khi mode là anytime
+    roster: list[QuickName] = Field(default_factory=list, max_length=300)
+    questions: list[QuickQuestionIn] = Field(default_factory=list, max_length=100)
+
+
+class QuickTestSummary(BaseModel):
+    id: int
+    code: str
+    title: str
+    mode: QuickMode
+    state: QuickState
+    duration_minutes: int
+    question_count: int
+    joined: int
+    submitted: int
+    average: Decimal | None
+    created_at: datetime
+    started_at: datetime | None
+    ends_at: datetime | None
+    ended_at: datetime | None
+
+
+class QuickTestOut(QuickTestSummary):
+    shuffle: bool
+    show_result: QuickShow
+    roster: list[str]
+    questions: list[QuickQuestion]
+    server_time: datetime
+
+
+class QuickExtend(Input):
+    minutes: int = Field(ge=1, le=60)
+
+
+class QuickKeyIn(Input):
+    question_id: Id
+    answers: list[Annotated[int, Field(ge=1, le=8)]] = Field(default_factory=list, max_length=8)
+    accepts: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(default_factory=list, max_length=10)
+
+
+class QuickEntryRow(BaseModel):
+    id: int
+    name: str
+    status: Literal["waiting", "working", "submitted"]
+    released: bool  # đang chờ vào lại từ máy khác
+    answered: int
+    correct: int | None
+    score: Decimal | None
+    joined_at: datetime
+    started_at: datetime | None
+    submitted_at: datetime | None
+    auto_submitted: bool
+    leaves: int
+
+
+class QuickQuestionStat(BaseModel):
+    id: int
+    right: int
+    wrong: int
+    blank: int
+    picks: list[int]  # số người chọn từng phương án
+
+
+class QuickStats(BaseModel):
+    submitted: int
+    average: Decimal | None
+    highest: Decimal | None
+    lowest: Decimal | None
+    histogram: list[int]  # số bài theo từng khoảng một điểm, từ 0 tới 10
+    questions: list[QuickQuestionStat]
+
+
+class ReadFileOut(BaseModel):
+    text: str  # hình nằm trong chữ dưới dạng [[hinh:khoá]]
+    pictures: int
+    formulas: int
+    unread: int  # hình hoặc công thức kiểu cũ không chuyển được
+
+
+class RosterName(BaseModel):
+    name: str
+    taken: bool
+
+
+class JoinInfo(BaseModel):
+    code: str
+    title: str
+    host: str
+    mode: QuickMode
+    state: QuickState
+    duration_minutes: int
+    question_count: int
+    roster: list[RosterName]
+    me: str | None  # tên đã dùng ở máy này, nếu đã vào
+
+
+class JoinIn(Input):
+    name: QuickName
+
+
+class JoinStatus(BaseModel):
+    name: str
+    title: str
+    host: str
+    mode: QuickMode
+    state: QuickState
+    status: Literal["waiting", "working", "submitted"]
+    joined: int
+    starts_at: datetime | None
+    deadline_at: datetime | None
+    server_time: datetime
+
+
+class QuickPaperOption(BaseModel):
+    id: int
+    text: str
+
+
+class QuickPaperQuestion(BaseModel):
+    id: int
+    kind: QuickKind
+    text: str
+    images: list[str]
+    options: list[QuickPaperOption]
+
+
+class QuickPaper(BaseModel):
+    name: str
+    title: str
+    host: str
+    deadline_at: datetime
+    server_time: datetime
+    questions: list[QuickPaperQuestion]
+    answers: list[SavedAnswer]
+
+
+class QuickResultQuestion(BaseModel):
+    id: int
+    kind: QuickKind
+    text: str
+    images: list[str]
+    options: list[QuickPaperOption]
+    choice_ids: list[int]
+    given: str
+    right: bool
+    answers: list[int]
+    accepts: list[str]
+    explanation: str
+
+
+class QuickResult(BaseModel):
+    name: str
+    title: str
+    submitted_at: datetime
+    auto_submitted: bool
+    total: int
+    correct: int | None
+    score: Decimal | None
+    details_visible: bool
+    ended: bool
+    show_result: QuickShow
+    questions: list[QuickResultQuestion]
 
 
 # ---------- Trang công khai ----------
@@ -720,6 +1098,69 @@ class SiteInfo(BaseModel):
     classes: int
     submissions: int
     mail: bool  # máy chủ gửi được thư đặt lại mật khẩu
+    contact: str  # email của người vận hành, trống khi chưa đặt
+    address: str  # địa chỉ để đưa cho người khác mở, trống thì dùng địa chỉ đang xem
+
+
+# ---------- Quản trị ----------
+
+
+class AdminUserRow(BaseModel):
+    id: int
+    full_name: str
+    email: str
+    role: Role
+    student_code: str
+    created_at: datetime
+    last_seen_at: datetime | None
+    locked_at: datetime | None
+    email_verified_at: datetime | None
+    waiting_code: bool  # đăng ký rồi nhưng chưa nhập mã trong thư
+    second_factor: bool
+    teaching: int  # số lớp phụ trách
+    attempts: int  # số bài đã làm
+
+
+class LockIn(Input):
+    reason: Words(5, 300)
+
+
+class RoleIn(Input):
+    role: Literal["teacher", "student", "tutor"]
+
+
+class ResetLinkOut(BaseModel):
+    link: str  # chỉ hiện một lần cho quản trị viên
+    expires_at: datetime
+
+
+class LogRow(BaseModel):
+    id: int
+    at: datetime
+    action: str
+    actor: str | None
+    actor_id: int | None
+    entity: str
+    entity_id: int | None
+    subject: str | None  # tên người bị tác động, khi thao tác nhắm vào một tài khoản
+    ip: str
+    detail: dict[str, object]
+
+
+class SystemStatus(BaseModel):
+    teachers: int
+    students: int
+    tutors: int
+    locked: int
+    open_requests: int
+    online: int  # số phiên hoạt động trong 15 phút qua
+    working: int  # số bài đang làm
+    waiting_ai: int  # số câu tự luận đang chờ AI
+    database_bytes: int | None
+    picture_bytes: int
+    mail: bool
+    ai: bool
+    public_address: bool
 
 
 class SampleQuestion(BaseModel):

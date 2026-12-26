@@ -9,10 +9,15 @@ import { LETTERS, reviewApi, siteApi, type SampleDetail, type SampleResult } fro
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 import NotFoundPage from "./NotFound";
+import RichText from "../components/RichText";
+import Figures from "../components/Figures";
+import PageProblem from "../components/PageProblem";
+import EmptyState from "../components/EmptyState";
 
 type Picks = number[][];
 
-type PracticeSet = Pick<SampleDetail, "title" | "course" | "minutes" | "questions"> & {
+type PracticeSet = Pick<SampleDetail, "title" | "course" | "minutes"> & {
+  questions: (SampleDetail["questions"][number] & { images?: string[] })[];
   /** Có khi đây là đề mẫu công khai: nộp xong thì xem được phổ điểm của mọi người. */
   slug?: string;
 };
@@ -99,13 +104,18 @@ function Results({
             <li key={index} className={isCorrect ? "review-item is-correct" : "review-item is-wrong"}>
               <p className="review-question">
                 <span className="review-badge">{isCorrect ? "Đúng" : chosen.length === 0 ? "Bỏ trống" : "Sai"}</span>
-                Câu {index + 1}. {question.text}
+                Câu {index + 1}. <RichText text={question.text} />
               </p>
+              <Figures images={question.images} label={`câu ${index + 1}`} />
               <p className="review-answer">
                 {chosen.length > 0 && !isCorrect && <>Bạn chọn {lettersOf(chosen)}. </>}
-                Đáp án đúng: {question.answers.map((answer) => `${LETTERS[answer]}. ${question.options[answer]}`).join("; ")}
+                Đáp án đúng: <RichText text={question.answers.map((answer) => `${LETTERS[answer]}. ${question.options[answer]}`).join("; ")} />
               </p>
-              {question.explanation && <p className="review-explanation">{question.explanation}</p>}
+              {question.explanation && (
+                <p className="review-explanation">
+                  <RichText text={question.explanation} />
+                </p>
+              )}
             </li>
           );
         })}
@@ -261,7 +271,9 @@ export function PracticeRunner({
                     disabled={!isExam && isChecked}
                   >
                     <span className="option-bubble">{LETTERS[choice]}</span>
-                    <span className="option-text">{option}</span>
+                    <span className="option-text">
+                      <RichText text={option} />
+                    </span>
                   </button>
                 ))}
               </div>
@@ -271,7 +283,11 @@ export function PracticeRunner({
                   <p className="feedback-title">
                     {isRight ? "Chính xác" : `Chưa đúng. Đáp án đúng là ${lettersOf(question.answers)}`}
                   </p>
-                  {question.explanation && <p>{question.explanation}</p>}
+                  {question.explanation && (
+                    <p>
+                      <RichText text={question.explanation} />
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -298,7 +314,7 @@ export function PracticeRunner({
                   </button>
                 )}
               </div>
-              <p className="keyboard-hint">Phím tắt: A, B, C, D để chọn đáp án.</p>
+              <p className="keyboard-hint">Phím tắt: A, B, C, D để chọn phương án.</p>
             </section>
 
             <aside className="answer-panel" aria-label="Danh sách câu">
@@ -354,29 +370,54 @@ export function PracticeRunner({
 
 export function DemoPracticePage() {
   const { id, mode } = useParams();
-  const { data: set, loading } = useLoad(() => siteApi.sample(id ?? ""), [id]);
+  const { data: set, error, loading, reload } = useLoad(() => siteApi.sample(id ?? ""), [id]);
   if (mode !== "on-tap" && mode !== "kiem-tra") return <NotFoundPage />;
   if (loading) return <PageLoading />;
+  if (error && error.status !== 404) return <PageProblem error={error} onRetry={() => void reload()} />;
   if (!set) return <NotFoundPage />;
-  return <PracticeRunner key={`${set.slug}-${mode}`} set={set} mode={mode} exitTo="/thi-thu" exitLabel="Về trang thi thử" />;
+  return <PracticeRunner key={`${set.slug}-${mode}`} set={set} mode={mode} exitTo="/thi-thu" exitLabel="Về trang Làm thử" />;
 }
 
 export function ReviewPracticePage() {
   const { id, mode } = useParams();
   const assignmentId = Number(id);
-  const { data, error, loading } = useLoad(() => reviewApi.get(assignmentId), [assignmentId]);
+  const { data, error, loading, reload } = useLoad(() => reviewApi.get(assignmentId), [assignmentId]);
   if (mode !== "on-tap" && mode !== "kiem-tra") return <NotFoundPage />;
   if (loading) return <PageLoading />;
-  if (error || !data) return <NotFoundPage />;
+  if (error || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
   const questions = data.questions
     .filter((question) => question.kind !== "essay" && question.choices.length > 1)
     .map((question) => ({
       text: question.content,
+      images: question.images,
       options: question.choices.map((choice) => choice.content),
       answers: question.choices.flatMap((choice, index) => (choice.is_correct ? [index] : [])),
       explanation: question.explanation,
     }));
-  if (questions.length === 0) return <NotFoundPage />;
+  if (questions.length === 0)
+    return (
+      <div className="page">
+        <EmptyState title="Đề này chỉ có câu tự luận">
+          Chế độ ôn tập chỉ chấm được câu trắc nghiệm. <Link to="/on-tap">Về danh sách ôn tập</Link>
+        </EmptyState>
+        <ol className="review">
+          {data.questions.map((question, index) => (
+            <li key={question.id} className="review-item">
+              <p className="review-question">
+                Câu {index + 1}. <RichText text={question.content} />
+              </p>
+              <Figures images={question.images} label={`câu ${index + 1}`} />
+              {question.explanation && (
+                <p className="review-explanation">
+                  <b>Đáp án gợi ý: </b>
+                  <RichText text={question.explanation} />
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
   const set: PracticeSet = {
     title: data.title,
     course: data.course_name ?? data.class_name,

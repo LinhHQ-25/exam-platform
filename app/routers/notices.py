@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session, contains_eager, joinedload, lazyload, select
 
 from app.api import Page, whole
 from app.database import get_db
-from app.grading import details_visible, score10, state_of
+from app.grading import details_visible, published_at, score10, state_of
 from app.listing import WAITING, exam_totals, student_scores
-from app.models import Answer, Appeal, Assignment, Attempt, ClassMember, Classroom, User
+from app.models import Answer, Appeal, Assignment, Attempt, ClassMember, Classroom, TeacherRequest, User
 from app.schemas import Notice
 from app.security import get_current_user
 from app.timeutil import aware, now
@@ -29,7 +29,7 @@ def for_teacher(db: Session, user: User) -> list[Notice]:
         select(Assignment)
         .join(Classroom)
         .options(contains_eager(Assignment.classroom))
-        .where(Classroom.teacher_id == user.id)
+        .where(Classroom.teacher_id == user.id, Classroom.archived_at.is_(None))
     ).all()
     if not assignments:
         return []
@@ -142,9 +142,7 @@ def for_student(db: Session, user: User) -> list[Notice]:
             continue
         score = scores.get(attempt.id)
         if score is not None and score.pending == 0:
-            published = aware(attempt.submitted_at)
-            if assignment.show_result == "after_close":
-                published = max(published, aware(assignment.closes_at))
+            published = published_at(attempt) or aware(attempt.submitted_at)
             notices.append(
                 Notice(
                     id=f"score-{assignment.id}",
@@ -171,9 +169,58 @@ def for_student(db: Session, user: User) -> list[Notice]:
     return notices
 
 
+def for_admin(db: Session, user: User) -> list[Notice]:
+    count, latest = db.execute(
+        select(func.count(), func.max(TeacherRequest.created_at)).where(TeacherRequest.status == "open")
+    ).one()
+    if not count:
+        return []
+    return [
+        Notice(
+            id=f"requests-{aware(latest).timestamp():.0f}",
+            kind="request",
+            title=f"{count} yêu cầu xác nhận giảng viên đang chờ",
+            detail="Xem minh chứng rồi duyệt hoặc từ chối.",
+            to="/duyet-giang-vien",
+            at=now() - KEEP / 2 if now() - aware(latest) > KEEP else latest,  # yêu cầu cũ chưa xử lý vẫn phải hiện
+        )
+    ]
+
+
+def decision(db: Session, user: User) -> list[Notice]:
+    """Kết quả duyệt gần nhất của chính người dùng."""
+    request = db.scalar(
+        select(TeacherRequest)
+        .where(TeacherRequest.user_id == user.id, TeacherRequest.status != "open")
+        .order_by(TeacherRequest.id.desc())
+        .limit(1)
+    )
+    if request is None:
+        return []
+    approved = request.status == "approved"
+    return [
+        Notice(
+            id=f"request-{request.id}",
+            kind="request",
+            title="Bạn đã được xác nhận là giảng viên" if approved else "Yêu cầu xác nhận giảng viên chưa được duyệt",
+            detail="Bắt đầu bằng cách tạo học phần đầu tiên." if approved else request.reason,
+            to="/hoc-phan" if approved else "/tai-khoan",
+            at=request.decided_at,
+        )
+    ]
+
+
+SOURCES = {
+    "teacher": lambda db, user: for_teacher(db, user) + decision(db, user),
+    "student": for_student,
+    "tutor": decision,
+    "admin": for_admin,
+}
+
+
 @router.get("/notices", response_model=Page[Notice])
 def list_notices(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    notices = for_teacher(db, user) if user.role == "teacher" else for_student(db, user)
+    notices = SOURCES[user.role](db, user)
     oldest = now() - KEEP
     recent = [notice for notice in notices if aware(notice.at) >= oldest]
     return whole(sorted(recent, key=lambda notice: aware(notice.at), reverse=True)[:LIMIT])

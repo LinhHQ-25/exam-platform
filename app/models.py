@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -47,12 +48,13 @@ class DateTime(TypeDecorator):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('teacher', 'student')", name="ck_users_role"),)
+    __table_args__ = (CheckConstraint("role IN ('teacher', 'student', 'tutor', 'admin')", name="ck_users_role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     full_name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    # teacher: giảng viên đã được xác nhận; tutor: người dạy ngoài, chỉ dùng phần Kiểm tra nhanh.
     role: Mapped[str] = mapped_column(String(10))
     # Mã số sinh viên do người dùng tự khai nên không ép duy nhất: người khai nhầm (hoặc cố tình)
     # không được chặn người có mã thật. Giảng viên nhìn thấy mã trong danh sách lớp để đối chiếu.
@@ -60,6 +62,12 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Tài khoản bị khoá thì không đăng nhập được và mọi phiên đang mở mất hiệu lực; dữ liệu vẫn giữ nguyên.
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Lúc chủ tài khoản nhập đúng mã gửi trong thư, tức là chắc chắn đọc được hộp thư này.
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Đăng ký lúc máy chủ có gửi thư: chưa nhập mã thì chưa đăng nhập được. Tài khoản có từ trước không bị chặn.
+    must_verify: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+    second_factor: Mapped["SecondFactor | None"] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
 
 class UserSession(Base):
@@ -98,7 +106,7 @@ class AuditLog(Base):
 
 
 class PasswordReset(Base):
-    """Đường dẫn đặt lại mật khẩu, dùng một lần. Chỉ lưu mã băm như phiên đăng nhập."""
+    """Đường dẫn đặt lại mật khẩu do quản trị viên cấp, dùng một lần. Người dùng tự làm thì nhận mã qua thư."""
 
     __tablename__ = "password_resets"
 
@@ -108,6 +116,56 @@ class PasswordReset(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
     user: Mapped[User] = relationship()
+
+
+class EmailCode(Base):
+    """Mã sáu số gửi qua thư. Mỗi người mỗi việc chỉ có một mã còn hiệu lực; sai quá vài lần thì mã đó bị bỏ."""
+
+    __tablename__ = "email_codes"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('verify', 'change', 'reset')", name="ck_email_codes_purpose"),
+        UniqueConstraint("user_id", "purpose", name="uq_email_codes_user_purpose"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(10))
+    email: Mapped[str] = mapped_column(String(255))  # nơi nhận; khi đổi email thì là địa chỉ mới
+    code_hash: Mapped[str] = mapped_column(String(64))
+    tries: Mapped[int] = mapped_column(default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+    user: Mapped[User] = relationship()
+
+
+class SecondFactor(Base):
+    """Xác thực hai lớp bằng ứng dụng tạo mã (TOTP). Khoá không nằm trong database: nó được tính từ `salt` và
+    SECRET_KEY, nên người lấy được bản sao database vẫn không tạo ra được mã."""
+
+    __tablename__ = "second_factors"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    salt: Mapped[str] = mapped_column(String(64))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # trống khi mới quét mã, chưa bật
+    last_step: Mapped[int] = mapped_column(default=0, server_default="0")  # mỗi mã chỉ dùng được một lần
+    recovery: Mapped[list[str]] = mapped_column(JSON, default=list)  # mã băm của các mã khôi phục chưa dùng
+
+
+class Picture(Base):
+    """Hình trong câu hỏi. Khoá là chuỗi ngẫu nhiên 128 bit, ai biết địa chỉ mới xem được."""
+
+    __tablename__ = "pictures"
+    __table_args__ = (Index("ix_pictures_owner", "owner_id", "digest"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    media_type: Mapped[str] = mapped_column(String(20))
+    width: Mapped[int]
+    height: Mapped[int]
+    size: Mapped[int]
+    digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
 
 class RateCounter(Base):
@@ -179,6 +237,8 @@ class Classroom(Base):
     term: Mapped[int] = mapped_column(default=1, server_default="1")
     school_year: Mapped[str] = mapped_column(String(9), default="2026-2027", server_default="2026-2027")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Lớp đã xong học kỳ: ẩn khỏi các danh sách đang dùng, không nhận thêm sinh viên, dữ liệu giữ nguyên.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     teacher: Mapped["User"] = relationship()
     course: Mapped[Course | None] = relationship()
@@ -216,6 +276,7 @@ class Question(Base):
     content: Mapped[str] = mapped_column(Text)
     explanation: Mapped[str] = mapped_column(Text, default="", server_default="")
     rubric: Mapped[str] = mapped_column(Text, default="", server_default="")
+    images: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")  # khoá trong bảng pictures
     archived: Mapped[bool] = mapped_column(default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -281,6 +342,7 @@ class Assignment(Base):
         CheckConstraint("show_result IN ('after_submit', 'after_close', 'never')", name="ck_assignments_show"),
         CheckConstraint("closes_at > opens_at", name="ck_assignments_window"),
         CheckConstraint("duration_minutes > 0", name="ck_assignments_duration"),
+        CheckConstraint("appeal_days >= 0", name="ck_assignments_appeal_days"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -297,6 +359,7 @@ class Assignment(Base):
     # Bài được dùng tài liệu giấy thì camera không cảnh báo khi thấy sách vở.
     open_book: Mapped[bool] = mapped_column(default=False, server_default="false")
     allow_review: Mapped[bool] = mapped_column(default=False)
+    appeal_days: Mapped[int] = mapped_column(default=7, server_default="7")  # 0 là không nhận phúc khảo
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     exam: Mapped[Exam] = relationship()
@@ -318,9 +381,12 @@ class Attempt(Base):
     deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     auto_submitted: Mapped[bool] = mapped_column(default=False)
+    extra_minutes: Mapped[int] = mapped_column(default=0, server_default="0")  # giảng viên cộng riêng cho người này
     question_order: Mapped[list[int]] = mapped_column(JSON)
     choice_order: Mapped[dict[str, list[int]]] = mapped_column(JSON)
     score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    # Lúc câu cuối cùng của bài có điểm. Trống khi còn câu tự luận chờ duyệt.
+    scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Phiên đăng nhập đang làm bài, để ghi nhận khi bài được mở tiếp ở thiết bị khác.
     session_id: Mapped[int | None] = mapped_column(ForeignKey("user_sessions.id", ondelete="SET NULL"))
 
@@ -441,3 +507,113 @@ class DocumentChunk(Base):
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
     position: Mapped[int]
     content: Mapped[str] = mapped_column(Text)
+
+
+class TeacherRequest(Base):
+    """Yêu cầu xác nhận là giảng viên của người chưa có mã, kèm minh chứng để quản trị viên duyệt."""
+
+    __tablename__ = "teacher_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'approved', 'rejected')", name="ck_teacher_requests_status"),
+        # Mỗi người chỉ có một yêu cầu đang chờ.
+        Index(
+            "uq_teacher_requests_open",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+            sqlite_where=text("status = 'open'"),
+        ),
+        Index("ix_teacher_requests_status", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")
+    workplace: Mapped[str] = mapped_column(String(200))
+    note: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    proofs: Mapped[list["TeacherProof"]] = relationship(cascade="all, delete-orphan", order_by="TeacherProof.id")
+
+
+class TeacherProof(Base):
+    """Tệp minh chứng. Là giấy tờ cá nhân nên chỉ quản trị viên xem được và tự xoá sau khi đã duyệt xong một thời gian."""
+
+    __tablename__ = "teacher_proofs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("teacher_requests.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    media_type: Mapped[str] = mapped_column(String(30))
+    size: Mapped[int]
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+class QuickTest(Base):
+    """Bài kiểm tra nhanh: đề tự chứa câu hỏi, không gắn với học phần hay lớp nào. Học sinh vào bằng mã, không cần tài khoản."""
+
+    __tablename__ = "quick_tests"
+    __table_args__ = (
+        CheckConstraint("mode IN ('together', 'anytime')", name="ck_quick_tests_mode"),
+        CheckConstraint("state IN ('draft', 'open', 'running', 'ended')", name="ck_quick_tests_state"),
+        CheckConstraint("show_result IN ('all', 'score', 'end')", name="ck_quick_tests_show"),
+        CheckConstraint("duration_minutes > 0", name="ck_quick_tests_duration"),
+        Index("ix_quick_tests_running", "ends_at", postgresql_where=text("state = 'running'")),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(6), unique=True)
+    title: Mapped[str] = mapped_column(String(200))
+    # together: vào phòng chờ rồi cả nhóm cùng bắt đầu; anytime: ai vào thì đồng hồ của người đó chạy.
+    mode: Mapped[str] = mapped_column(String(10), default="together")
+    duration_minutes: Mapped[int]
+    shuffle: Mapped[bool] = mapped_column(default=True)
+    show_result: Mapped[str] = mapped_column(String(10), default="score")
+    # Danh sách tên cho trước; để trống thì học sinh tự nhập tên.
+    roster: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # [{"id", "kind", "text", "images", "options", "answers", "accepts", "explanation"}]; phương án đánh số từ 1; luôn đọc trọn cả đề nên không tách bảng.
+    questions: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    state: Mapped[str] = mapped_column(String(10), default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    owner: Mapped[User] = relationship()
+
+
+class QuickEntry(Base):
+    """Một học sinh trong một bài kiểm tra nhanh. Chỉ giữ tên và bài làm, không có email hay mật khẩu."""
+
+    __tablename__ = "quick_entries"
+    __table_args__ = (
+        UniqueConstraint("test_id", "name_key", name="uq_quick_entries_name"),
+        CheckConstraint("score >= 0 AND score <= 10", name="ck_quick_entries_score"),
+        Index("ix_quick_entries_open", "deadline_at", postgresql_where=text("submitted_at IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    test_id: Mapped[int] = mapped_column(ForeignKey("quick_tests.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    name_key: Mapped[str] = mapped_column(String(80))
+    # Mã băm của vé trong cookie. Trống nghĩa là người dạy đã cho phép vào lại từ máy khác.
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    auto_submitted: Mapped[bool] = mapped_column(default=False)
+    question_order: Mapped[list[int]] = mapped_column(JSON, default=list)
+    choice_order: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict)
+    answers: Mapped[dict[str, dict]] = mapped_column(JSON, default=dict)
+    correct: Mapped[int | None]
+    score: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    leaves: Mapped[int] = mapped_column(default=0, server_default="0")
+
+    test: Mapped[QuickTest] = relationship()

@@ -11,8 +11,8 @@ export interface LiveMessage {
   at?: string;
 }
 
-// Kết nối WebSocket theo dõi một bài giao, tự kết nối lại khi rớt mạng.
-export function useLiveRoom(assignmentId: number, onMessage: (message: LiveMessage) => void): LiveStatus {
+// Kết nối WebSocket theo dõi một bài giao ("assignments/5") hoặc một phòng kiểm tra nhanh ("quick-tests/5"), tự kết nối lại khi rớt mạng.
+export function useLiveRoom(room: string, onMessage: (message: LiveMessage) => void): LiveStatus {
   const [status, setStatus] = useState<LiveStatus>("connecting");
   const handler = useRef(onMessage);
   handler.current = onMessage;
@@ -28,7 +28,7 @@ export function useLiveRoom(assignmentId: number, onMessage: (message: LiveMessa
       if (stopped) return;
       setStatus("connecting");
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-      socket = new WebSocket(`${scheme}://${window.location.host}/api/ws/assignments/${assignmentId}`);
+      socket = new WebSocket(`${scheme}://${window.location.host}/api/ws/${room}`);
       socket.onopen = () => {
         retry = 0;
         setStatus("live");
@@ -58,7 +58,7 @@ export function useLiveRoom(assignmentId: number, onMessage: (message: LiveMessa
       window.clearInterval(pingTimer);
       socket?.close();
     };
-  }, [assignmentId]);
+  }, [room]);
 
   return status;
 }

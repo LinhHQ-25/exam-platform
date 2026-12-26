@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { DIFFICULTY_LABEL, KIND_LABEL, LETTERS, type QuestionInput } from "../lms";
+import Figures from "./Figures";
+import RichText from "./RichText";
 
 // Thẻ hiển thị một câu hỏi: loại, độ khó, chương, nội dung và đáp án (đáp án đúng được tô).
 export default function QuestionCard({
@@ -26,14 +28,17 @@ export default function QuestionCard({
       </div>
       <p className="q-content">
         {number !== undefined && <b>Câu {number}. </b>}
-        {question.content}
+        <RichText text={question.content} />
       </p>
+      {!compact && <Figures images={question.images} label={number !== undefined ? `câu ${number}` : undefined} />}
       {question.kind !== "essay" && !compact && (
         <ol className="q-choices">
           {question.choices.map((choice, index) => (
             <li key={index} className={choice.is_correct ? "is-correct" : ""}>
               <span className="q-letter">{LETTERS[index]}</span>
-              <span>{choice.content}</span>
+              <span>
+                <RichText text={choice.content} />
+              </span>
               {choice.is_correct && <span className="sr-only"> (đáp án đúng)</span>}
             </li>
           ))}
@@ -42,7 +47,7 @@ export default function QuestionCard({
       {question.kind === "essay" && question.rubric && !compact && (
         <p className="q-rubric">
           <b>Barem: </b>
-          {question.rubric}
+          <RichText text={question.rubric} />
         </p>
       )}
       {actions && <div className="q-card-actions">{actions}</div>}

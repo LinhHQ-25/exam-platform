@@ -1,6 +1,6 @@
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -9,9 +9,10 @@ from app import audit, ratelimit
 from app.api import Id, Page, whole
 from app.database import get_db
 from app.listing import member_counts
-from app.models import ClassMember, Classroom, Course, User
+from app.models import Assignment, Attempt, ClassMember, Classroom, Course, User
 from app.schemas import ClassCreate, ClassDetail, ClassSummary, ClassUpdate, JoinRequest, MemberResponse
 from app.security import get_current_user, require_role
+from app.timeutil import now
 
 router = APIRouter(prefix="/classes", tags=["Lớp học"])
 
@@ -44,7 +45,13 @@ def summary(db: Session, classroom: Classroom, viewer: User, students: int | Non
         student_count=student_count(db, classroom.id) if students is None else students,
         code=classroom.code if classroom.teacher_id == viewer.id else None,
         created_at=classroom.created_at,
+        archived=classroom.archived_at is not None,
     )
+
+
+def submission_count(db: Session, class_id: Id) -> int:
+    query = select(func.count()).select_from(Attempt).join(Assignment, Assignment.id == Attempt.assignment_id)
+    return db.scalar(query.where(Assignment.class_id == class_id, Attempt.submitted_at.is_not(None))) or 0
 
 
 def detail(db: Session, classroom: Classroom, viewer: User) -> ClassDetail:
@@ -65,7 +72,11 @@ def detail(db: Session, classroom: Classroom, viewer: User) -> ClassDetail:
         )
         for student, joined_at in rows
     ]
-    return ClassDetail(**summary(db, classroom, viewer, len(rows)).model_dump(), members=members)
+    return ClassDetail(
+        **summary(db, classroom, viewer, len(rows)).model_dump(),
+        members=members,
+        submission_count=submission_count(db, classroom.id) if is_owner else 0,
+    )
 
 
 def get_visible_class(class_id: Id, user: User, db: Session) -> Classroom:
@@ -109,7 +120,7 @@ def check_course(course_id: int | None, user: User, db: Session) -> None:
 @router.post("", response_model=ClassDetail, status_code=status.HTTP_201_CREATED)
 def create_class(data: ClassCreate, user: User = Depends(require_role("teacher")), db: Session = Depends(get_db)):
     check_course(data.course_id, user, db)
-    classroom = Classroom(**{**data.model_dump(), "name": data.name.strip()}, teacher_id=user.id, code=new_code(db))
+    classroom = Classroom(**data.model_dump(), teacher_id=user.id, code=new_code(db))
     db.add(classroom)
     db.commit()
     db.refresh(classroom)
@@ -127,6 +138,8 @@ def join_class(data: JoinRequest, user: User = Depends(require_role("student")),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không có lớp nào dùng mã này. Kiểm tra lại mã giảng viên gửi.")
     if db.get(ClassMember, (classroom.id, user.id)) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Bạn đã ở trong lớp này rồi.")
+    if classroom.archived_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Lớp này đã kết thúc nên không nhận thêm sinh viên.")
     db.add(ClassMember(class_id=classroom.id, student_id=user.id))
     try:
         db.commit()
@@ -150,12 +163,16 @@ def update_class(
 ):
     classroom = get_owned_class(class_id, user, db)
     changes = data.model_dump(exclude_unset=True)
+    archived = changes.pop("archived", None)
+    if archived is not None and archived != (classroom.archived_at is not None):
+        classroom.archived_at = now() if archived else None
+        audit.record(db, user, "class_archived" if archived else "class_restored", "class", classroom.id, name=classroom.name)
     if "course_id" in changes:
         check_course(changes["course_id"], user, db)
     for field, value in changes.items():
         if value is None and field != "course_id":
             continue
-        setattr(classroom, field, value.strip() if isinstance(value, str) and field == "name" else value)
+        setattr(classroom, field, value)
     db.commit()
     db.refresh(classroom)
     return detail(db, classroom, user)
@@ -171,9 +188,19 @@ def regenerate_code(class_id: Id, user: User = Depends(require_role("teacher")),
 
 
 @router.delete("/{class_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_class(class_id: Id, user: User = Depends(require_role("teacher")), db: Session = Depends(get_db)):
+def delete_class(
+    class_id: Id,
+    confirm: str = Query(default="", max_length=100, description="Tên lớp, bắt buộc khi lớp đã có bài nộp"),
+    user: User = Depends(require_role("teacher")),
+    db: Session = Depends(get_db),
+):
     classroom = get_owned_class(class_id, user, db)
-    audit.record(db, user, "class_deleted", "class", classroom.id, name=classroom.name)
+    submitted = submission_count(db, classroom.id)
+    if submitted and " ".join(confirm.split()) != " ".join(classroom.name.split()):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Lớp có {submitted} bài đã nộp sẽ bị xoá theo. Gõ đúng tên lớp để xác nhận."
+        )
+    audit.record(db, user, "class_deleted", "class", classroom.id, name=classroom.name, submissions=submitted)
     db.delete(classroom)
     db.commit()
 

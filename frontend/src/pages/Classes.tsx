@@ -203,6 +203,8 @@ export default function ClassesPage() {
   const { data, error, loading, reload } = useLoad(() => classesApi.list());
   if (!user) return null;
   const isTeacher = user.role === "teacher";
+  const active = (data ?? []).filter((item) => !item.archived);
+  const archived = (data ?? []).filter((item) => item.archived);
 
   function closeCreate() {
     setCreating(false);
@@ -253,10 +255,10 @@ export default function ClassesPage() {
             Thử lại
           </button>
         </div>
-      ) : data && data.length > 0 ? (
+      ) : active.length > 0 ? (
         <section aria-label="Danh sách lớp">
-          {!isTeacher && <h2 className="section-title">Lớp của tôi ({data.length})</h2>}
-          <ClassTable items={data} isTeacher={isTeacher} />
+          {!isTeacher && <h2 className="section-title">Lớp của tôi ({active.length})</h2>}
+          <ClassTable items={active} isTeacher={isTeacher} />
         </section>
       ) : isTeacher ? (
         <EmptyState title="Bạn chưa có lớp nào">
@@ -268,6 +270,12 @@ export default function ClassesPage() {
       ) : (
         <EmptyState title="Bạn chưa tham gia lớp nào">Nhập mã lớp ở ô phía trên để vào lớp đầu tiên.</EmptyState>
       )}
+      {archived.length > 0 && (
+        <details className="archived-classes">
+          <summary>Lớp đã lưu trữ ({archived.length})</summary>
+          <ClassTable items={archived} isTeacher={isTeacher} />
+        </details>
+      )}
         </div>
         <aside className="page-split-aside">
           {isTeacher ? (
@@ -275,9 +283,9 @@ export default function ClassesPage() {
               <SideSummary
                 title="Tổng hợp"
                 rows={[
-                  { label: "Lớp học phần", value: (data ?? []).length },
-                  { label: "Sinh viên", value: (data ?? []).reduce((total, item) => total + item.student_count, 0) },
-                  { label: "Lớp chưa gắn học phần", value: (data ?? []).filter((item) => !item.course_id).length },
+                  { label: "Lớp đang dạy", value: active.length },
+                  { label: "Sinh viên", value: active.reduce((total, item) => total + item.student_count, 0) },
+                  { label: "Lớp chưa gắn học phần", value: active.filter((item) => !item.course_id).length },
                 ]}
               />
               <SideNotes
@@ -303,7 +311,7 @@ export default function ClassesPage() {
       </div>
 
       {isTeacher && (
-        <Modal open={creating} title="Tạo lớp học phần" onClose={closeCreate}>
+        <Modal open={creating} title="Tạo lớp học phần" sticky onClose={closeCreate}>
           <ClassForm
             initial={{ name: "", course_id: null, term: currentTerm(), school_year: currentSchoolYear() }}
             submitLabel="Tạo lớp"

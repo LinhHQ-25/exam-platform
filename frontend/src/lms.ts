@@ -1,5 +1,6 @@
 import { all, api, items } from "./api";
 import type * as T from "./api-types";
+import { withoutMath } from "./richText";
 
 // ---------- Kiểu dữ liệu từ API ----------
 // Sinh tự động từ mô tả API của máy chủ (api-types.ts); ở đây chỉ đặt tên ngắn để dùng trong giao diện.
@@ -85,12 +86,16 @@ export interface QuestionFilters {
 export const questionsApi = {
   list: (courseId: number, filters: QuestionFilters = {}) =>
     api<T.Page<Question>>(`/courses/${courseId}/questions${query({ ...filters })}`),
+  all: (courseId: number) => all<Question>(`/courses/${courseId}/questions`),
+  figures: (courseId: number) => api<T.QuestionFigures>(`/courses/${courseId}/question-figures`),
   create: (courseId: number, data: QuestionInput) =>
     api<Question>(`/courses/${courseId}/questions`, { json: data }),
   get: (id: number) => api<Question>(`/questions/${id}`),
   update: (id: number, data: QuestionInput) => api<Question>(`/questions/${id}`, { method: "PUT", json: data }),
   remove: (id: number) => api<void>(`/questions/${id}`, { method: "DELETE" }),
   restore: (id: number) => api<Question>(`/questions/${id}/restore`, { method: "POST" }),
+  createMany: (courseId: number, questions: QuestionInput[]) =>
+    api<{ created: number }>(`/courses/${courseId}/questions/batch`, { json: { questions } }),
   import: (courseId: number, file: File) => {
     const body = new FormData();
     body.append("file", file);
@@ -124,6 +129,7 @@ export const assignmentsApi = {
     api<Assignment>(`/assignments/${id}`, { method: "PATCH", json: data }),
   remove: (id: number) => api<void>(`/assignments/${id}`, { method: "DELETE" }),
   start: (id: number) => api<Attempt>(`/assignments/${id}/start`, { method: "POST", repeatable: true }),
+  close: (id: number, collect: boolean) => api<Assignment>(`/assignments/${id}/close`, { json: { collect } }),
   roster: (id: number) => items<RosterRow>(`/assignments/${id}/attempts`),
   stats: (id: number) => api<AssignmentStats>(`/assignments/${id}/stats`),
 };
@@ -143,6 +149,9 @@ export const attemptsApi = {
   get: (id: number) => api<Attempt>(`/attempts/${id}`),
   save: (id: number, questionId: number, data: { choice_ids?: number[]; text?: string }) =>
     api<SavedAnswer>(`/attempts/${id}/answers/${questionId}`, { method: "PUT", json: data }),
+  clock: (id: number) => api<T.AttemptClock>(`/attempts/${id}/clock`),
+  extend: (id: number, minutes: number) => api<T.AttemptClock>(`/attempts/${id}/extend`, { json: { minutes } }),
+  reopen: (id: number, minutes: number, reason: string) => api<T.AttemptClock>(`/attempts/${id}/reopen`, { json: { minutes, reason } }),
   submit: (id: number) => api<AttemptResult>(`/attempts/${id}/submit`, { method: "POST", repeatable: true }),
   event: (id: number, kind: ReportedEvent, detail = "") =>
     api<void>(`/attempts/${id}/events`, { json: { kind, detail } }),
@@ -214,6 +223,15 @@ export const SHOW_RESULT_LABEL: Record<ShowResult, string> = {
   never: "Không hiện",
 };
 
+/** Hạn gửi phúc khảo, tính từ lúc công bố điểm. */
+export const APPEAL_DAYS: { value: number; label: string }[] = [
+  { value: 0, label: "Không nhận" },
+  { value: 3, label: "Trong 3 ngày" },
+  { value: 7, label: "Trong 7 ngày" },
+  { value: 14, label: "Trong 14 ngày" },
+  { value: 30, label: "Trong 30 ngày" },
+];
+
 export const LETTERS = "ABCDEFGH";
 
 export function points(value: string | number | null | undefined): string {
@@ -254,7 +272,7 @@ export function fromLocalInput(value: string): string {
 }
 
 export function plainText(value: string, length = 140): string {
-  const text = value.replace(/\s+/g, " ").trim();
+  const text = withoutMath(value).replace(/\s+/g, " ").trim();
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
 
@@ -277,6 +295,7 @@ export function toQuestionInput(question: Question): QuestionInput {
     content: question.content,
     explanation: question.explanation,
     rubric: question.rubric,
+    images: question.images,
     choices: question.choices.map(({ id, content, is_correct }) => ({ id, content, is_correct })),
   };
 }

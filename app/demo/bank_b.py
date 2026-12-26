@@ -56,7 +56,7 @@ TRR = (
         (0, 2, "Mệnh đề nào tương đương với ¬(p ∧ q)?", ["¬p ∨ ¬q", "¬p ∧ ¬q", "p ∨ q", "¬p → q"], "Đây là luật De Morgan."),
         (0, 2, "Mệnh đề phản đảo của \"Nếu trời mưa thì đường ướt\" là gì?", ["Nếu đường không ướt thì trời không mưa", "Nếu đường ướt thì trời mưa", "Nếu trời không mưa thì đường không ướt", "Trời mưa và đường không ướt"], "Phản đảo của p → q là ¬q → ¬p, luôn tương đương với mệnh đề gốc."),
         (0, 3, "Phủ định của \"Mọi sinh viên đều đã nộp bài\" là gì?", ["Có ít nhất một sinh viên chưa nộp bài", "Mọi sinh viên đều chưa nộp bài", "Không sinh viên nào nộp bài", "Có ít nhất một sinh viên đã nộp bài"], "¬∀x P(x) tương đương ∃x ¬P(x)."),
-        (1, 1, "Tập có n phần tử có bao nhiêu tập con?", ["2^n", "n²", "2n", "n!"], "Mỗi phần tử có hai khả năng: thuộc hoặc không thuộc tập con."),
+        (1, 1, "Tập có n phần tử có bao nhiêu tập con?", ["$2^n$", "$n^2$", "$2n$", "$n!$"], "Mỗi phần tử có hai khả năng: thuộc hoặc không thuộc tập con."),
         (1, 2, "Quan hệ tương đương phải có những tính chất nào?", ["Phản xạ, đối xứng, bắc cầu", "Phản xạ, phản đối xứng, bắc cầu", "Đối xứng và bắc cầu", "Phản xạ và đối xứng"], "Phản xạ, phản đối xứng, bắc cầu là quan hệ thứ tự."),
         (1, 3, "Quan hệ \"chia hết cho\" trên tập số nguyên dương là quan hệ gì?", ["Quan hệ thứ tự bộ phận", "Quan hệ tương đương", "Quan hệ thứ tự toàn phần", "Quan hệ đối xứng"], "Phản xạ, phản đối xứng, bắc cầu; nhưng 2 và 3 không so sánh được."),
         (2, 1, "Có bao nhiêu cách xếp 5 sinh viên thành một hàng dọc?", ["120", "25", "60", "3125"], "5! = 120."),

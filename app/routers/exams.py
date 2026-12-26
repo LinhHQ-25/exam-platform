@@ -76,8 +76,8 @@ def set_items(db: Session, exam: Exam, data: ExamIn, user: User) -> None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Có câu hỏi không thuộc ngân hàng của học phần này."
         )
-    exam.title = data.title.strip()
-    exam.description = data.description.strip()
+    exam.title = data.title
+    exam.description = data.description
     exam.items.clear()
     db.flush()
     exam.items.extend(
@@ -120,6 +120,8 @@ def get_exam(exam_id: Id, user: User = Depends(teacher_only), db: Session = Depe
 
 @router.put("/exams/{exam_id}", response_model=ExamDetail)
 def update_exam(exam_id: Id, data: ExamIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    # Khoá dòng đề: không cho sinh viên đầu tiên bắt đầu làm đúng lúc danh sách câu đang đổi.
+    db.execute(select(Exam.id).where(Exam.id == exam_id).with_for_update())
     exam = owned_exam(exam_id, user, db)
     if is_locked(db, exam.id):
         current = [(item.question_id, item.points) for item in exam.items]
@@ -129,8 +131,8 @@ def update_exam(exam_id: Id, data: ExamIn, user: User = Depends(teacher_only), d
                 status.HTTP_409_CONFLICT,
                 "Đề đã có sinh viên làm nên không đổi câu hỏi hay điểm được. Hãy nhân bản đề để sửa.",
             )
-        exam.title = data.title.strip()
-        exam.description = data.description.strip()
+        exam.title = data.title
+        exam.description = data.description
     else:
         set_items(db, exam, data, user)
     db.commit()
@@ -148,10 +150,11 @@ def copy_exam(exam_id: Id, user: User = Depends(teacher_only), db: Session = Dep
         description=source.description,
     )
     exam.items = [
-        ExamQuestion(question_id=item.question_id, position=item.position, points=item.points)
-        for item in source.items
-        if not item.question.archived
+        ExamQuestion(question_id=item.question_id, position=position, points=item.points)
+        for position, item in enumerate(item for item in source.items if not item.question.archived)
     ]
+    if not exam.items:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Mọi câu trong đề đã được cất vào lưu trữ nên không nhân bản được.")
     db.add(exam)
     db.commit()
     db.refresh(exam)

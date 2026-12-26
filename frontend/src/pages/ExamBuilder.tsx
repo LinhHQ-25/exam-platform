@@ -24,7 +24,7 @@ import {
 import { normalize } from "../text";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import PageProblem, { InlineProblem } from "../components/PageProblem";
 
 interface Item {
   question: Question;
@@ -89,7 +89,7 @@ function MatrixDialog({
   return (
     <div className="matrix">
       <p className="generate-note">
-        Mỗi dòng là một phần của ma trận đề. Câu đã có trong đề sẽ không bị rút trùng. Bạn vẫn sửa được danh sách sau khi bốc.
+        Mỗi dòng là một phần của ma trận đề. Câu đã có trong đề sẽ không bị rút trùng. Bạn vẫn sửa được danh sách sau khi rút.
       </p>
       <table className="matrix-table">
         <thead>
@@ -190,7 +190,7 @@ function MatrixDialog({
 function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null }) {
   const navigate = useNavigate();
   const { data: course } = useLoad(() => coursesApi.get(courseId), [courseId]);
-  const { data: bank, loading: bankLoading } = useLoad(() => questionsApi.list(courseId, { limit: 500 }), [courseId]);
+  const { data: bank, error: bankError, loading: bankLoading, reload: reloadBank } = useLoad(() => questionsApi.all(courseId).then((items) => ({ items, total: items.length })), [courseId]);
   const { data: chapters } = useLoad(() => coursesApi.chapters(courseId), [courseId]);
   const [title, setTitle] = useState(exam?.title ?? "");
   const [description, setDescription] = useState(exam?.description ?? "");
@@ -481,7 +481,9 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
               ))}
             </select>
           </div>
-          {bankLoading && !bank ? (
+          {bankError && !bank ? (
+            <InlineProblem error={bankError} onRetry={() => void reloadBank()} />
+          ) : bankLoading && !bank ? (
             <PageLoading inline />
           ) : visible.length === 0 ? (
             <p className="builder-empty">
@@ -516,7 +518,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
         </section>
       </div>
 
-      <Modal open={dialog === "matrix"} wide title="Rút câu hỏi theo ma trận" onClose={() => setDialog(null)}>
+      <Modal open={dialog === "matrix"} wide title="Rút câu hỏi theo ma trận" sticky onClose={() => setDialog(null)}>
         <MatrixDialog
           courseId={courseId}
           chapters={chapters ?? []}
@@ -535,7 +537,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
       </Modal>
 
       {exam && (
-        <Modal open={dialog === "assign"} title="Giao đề cho lớp" onClose={() => setDialog(null)}>
+        <Modal open={dialog === "assign"} title="Giao đề cho lớp" sticky onClose={() => setDialog(null)}>
           <AssignDialog
             exam={{ id: exam.id, title: exam.title, course_id: exam.course_id }}
             onCancel={() => setDialog(null)}
@@ -566,8 +568,9 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
 
 function CoursePicker() {
   const navigate = useNavigate();
-  const { data, loading } = useLoad(() => coursesApi.list());
+  const { data, error, loading, reload } = useLoad(() => coursesApi.list());
   if (loading && !data) return <PageLoading />;
+  if (!data) return <PageProblem error={error} onRetry={() => void reload()} />;
   return (
     <div className="page">
       <nav className="breadcrumb" aria-label="Vị trí">
@@ -579,7 +582,7 @@ function CoursePicker() {
         <h1 className="page-title">Soạn đề cho học phần nào?</h1>
         <p className="page-intro">Đề lấy câu hỏi từ ngân hàng của một học phần.</p>
       </header>
-      {data && data.length > 0 ? (
+      {data.length > 0 ? (
         <ul className="pick-course">
           {data.map((course) => (
             <li key={course.id}>
@@ -610,9 +613,9 @@ export function NewExamPage() {
 export function EditExamPage() {
   const { id } = useParams();
   const examId = Number(id);
-  const { data, error, loading } = useLoad(() => examsApi.get(examId), [examId]);
+  const { data, error, loading, reload } = useLoad(() => examsApi.get(examId), [examId]);
   useDocumentTitle(data?.title ?? "Đề thi");
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404 || !data) return <NotFoundPage />;
+  if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
   return <Builder key={`${data.id}-${data.updated_at}`} courseId={data.course_id} exam={data} />;
 }

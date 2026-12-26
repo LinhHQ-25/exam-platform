@@ -8,7 +8,7 @@ import VerdictForm, { VerdictPill } from "../components/VerdictForm";
 import { assignmentsApi, integrityApi, points, type IntegrityPerson, type LeaveRow, type SimilarPair } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import PageProblem from "../components/PageProblem";
 
 function duration(seconds: number): string {
   if (seconds < 60) return `${seconds} giây`;
@@ -104,12 +104,12 @@ function LeaveItem({ row, assignmentId, onSaved }: { row: LeaveRow; assignmentId
 export default function IntegrityPage() {
   const { id } = useParams();
   const assignmentId = Number(id);
-  const { data: item, error, loading } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
+  const { data: item, error, loading, reload: reloadItem } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
   const { data: report, error: reportError, reload } = useLoad(() => integrityApi.report(assignmentId), [assignmentId]);
   useDocumentTitle(item ? `Đối chiếu: ${item.title}` : "Đối chiếu bài làm");
 
   if (loading && !item) return <PageLoading />;
-  if (error?.status === 404 || !item) return <NotFoundPage />;
+  if (error?.status === 404 || !item) return <PageProblem error={error} onRetry={() => void reloadItem()} />;
   const waiting = report ? report.pairs.filter((pair) => !pair.review).length + report.leaves.filter((row) => !row.review).length : 0;
 
   return (

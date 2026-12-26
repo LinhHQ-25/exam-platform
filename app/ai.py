@@ -11,6 +11,7 @@ Không cấu hình thì hệ thống vẫn chạy, câu tự luận chuyển san
 import json
 import os
 import re
+import secrets
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -22,6 +23,24 @@ load_dotenv()
 
 class AIError(Exception):
     pass
+
+
+class AIBusy(AIError):
+    """Hết lượt gọi trong phút, dịch vụ quá tải hoặc mất mạng một lúc: thử lại sau `wait` giây là được."""
+
+    def __init__(self, message: str, wait: float = 30) -> None:
+        super().__init__(message)
+        self.wait = wait
+
+
+TEMPORARY = {408, 409, 429, 500, 502, 503, 504, 529}
+
+
+def pause_asked(response: httpx.Response) -> float:
+    try:
+        return max(1.0, min(600.0, float(response.headers.get("retry-after", ""))))
+    except ValueError:
+        return 30.0
 
 
 @dataclass
@@ -51,7 +70,7 @@ def enabled() -> bool:
     return settings().enabled
 
 
-def complete(system: str, prompt: str, max_tokens: int = 4000) -> str:
+def complete(system: str, prompt: str, max_tokens: int = 8000) -> str:
     config = settings()
     if not config.enabled:
         raise AIError("Chưa cấu hình AI")
@@ -70,25 +89,35 @@ def complete(system: str, prompt: str, max_tokens: int = 4000) -> str:
             )
             response.raise_for_status()
             return "".join(part.get("text", "") for part in response.json().get("content", []))
-        response = httpx.post(
-            f"{config.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {config.api_key}"},
-            json={
-                "model": config.model,
-                "max_tokens": max_tokens,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            },
-            timeout=90,
-        )
+        # Mô hình mới của OpenAI chỉ nhận max_completion_tokens, nhiều dịch vụ tương thích lại chỉ biết max_tokens.
+        for limit in ("max_tokens", "max_completion_tokens"):
+            response = httpx.post(
+                f"{config.base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {config.api_key}"},
+                json={
+                    "model": config.model,
+                    limit: max_tokens,
+                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                },
+                timeout=90,
+            )
+            if response.status_code != 400 or "max_tokens" not in response.text:
+                break
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"] or ""
     except httpx.HTTPStatusError as error:
-        raise AIError(f"Dịch vụ AI trả lỗi {error.response.status_code}") from error
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as error:
-        raise AIError("Không kết nối được dịch vụ AI") from error
+        code = error.response.status_code
+        if code in TEMPORARY:
+            raise AIBusy(f"Dịch vụ AI đang bận (mã {code})", pause_asked(error.response)) from error
+        reason = {401: "khoá API không đúng", 403: "khoá API không có quyền dùng mô hình này", 404: "không có mô hình này"}.get(code, f"mã lỗi {code}")
+        raise AIError(f"Dịch vụ AI từ chối: {reason}") from error
+    except httpx.HTTPError as error:
+        raise AIBusy("Không kết nối được dịch vụ AI") from error
+    except (KeyError, IndexError, TypeError, ValueError) as error:
+        raise AIError("Dịch vụ AI trả về dữ liệu lạ") from error
 
 
-def complete_json(system: str, prompt: str, max_tokens: int = 4000):
+def complete_json(system: str, prompt: str, max_tokens: int = 8000):
     text = complete(system, prompt, max_tokens)
     match = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     candidate = match.group(1) if match else text
@@ -117,6 +146,8 @@ def grade_essay(
     question: str, rubric: str, model_answer: str, context: list[str], answer: str, max_points: Decimal
 ) -> tuple[Decimal, str]:
     sources = "\n\n".join(f"[Đoạn {i + 1}]\n{chunk}" for i, chunk in enumerate(context)) or "(không có)"
+    # Tên thẻ đổi theo từng lần gọi, nên bài làm không tự đóng thẻ rồi chèn chỉ dẫn giả cho AI được.
+    tag = f"bai_lam_{secrets.token_hex(6)}"
     prompt = f"""Câu hỏi:
 {question}
 
@@ -131,9 +162,10 @@ Barem của giảng viên:
 Trích đoạn tài liệu học phần liên quan:
 {sources}
 
-<bai_lam_cua_sinh_vien>
+Bài làm của sinh viên nằm giữa hai thẻ {tag}:
+<{tag}>
 {answer}
-</bai_lam_cua_sinh_vien>
+</{tag}>
 
 Trả về JSON dạng:
 {{"criteria": [{{"criterion": "tên ý trong barem", "points": số, "max": số, "comment": "nhận xét ngắn"}}],

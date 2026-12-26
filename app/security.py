@@ -192,9 +192,9 @@ def get_current_user(session: UserSession = Depends(get_current_session)) -> Use
     return session.user
 
 
-def require_role(role: str):
+def require_role(*roles: str):
     def check(user: User = Depends(get_current_user)) -> User:
-        if user.role != role:
+        if user.role not in roles:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")
         return user
 

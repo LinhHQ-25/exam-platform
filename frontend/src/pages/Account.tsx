@@ -7,9 +7,13 @@ import Button from "../components/Button";
 import Confirm from "../components/Confirm";
 import { PasswordField, TextField } from "../components/Field";
 import PageLoading from "../components/PageLoading";
+import TeacherRequestPanel from "../components/TeacherRequestPanel";
 import { relative } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
+import EmailPanel from "../components/EmailPanel";
+import PersonalDataPanel from "../components/PersonalDataPanel";
+import SecondFactorPanel from "../components/SecondFactorPanel";
 
 /** "Chrome trên Windows" từ chuỗi User-Agent. Chỉ để người dùng nhận ra máy của mình. */
 function deviceName(agent: string): string {
@@ -213,19 +217,28 @@ export default function AccountPage() {
       </header>
 
       <div className="account-grid">
-        <section className="panel" aria-labelledby="thong-tin">
-          <h2 id="thong-tin" className="panel-title">
-            Thông tin
-          </h2>
-          <ProfileForm user={user} onSaved={updateUser} />
-        </section>
+        <div className="account-column">
+          <section className="panel" aria-labelledby="thong-tin">
+            <h2 id="thong-tin" className="panel-title">
+              Thông tin
+            </h2>
+            <ProfileForm user={user} onSaved={updateUser} />
+          </section>
 
-        <section className="panel" aria-labelledby="doi-mat-khau">
-          <h2 id="doi-mat-khau" className="panel-title">
-            Đổi mật khẩu
-          </h2>
-          <PasswordForm onChanged={() => void reload()} />
-        </section>
+          <section className="panel" aria-labelledby="doi-mat-khau">
+            <h2 id="doi-mat-khau" className="panel-title">
+              Đổi mật khẩu
+            </h2>
+            <PasswordForm onChanged={() => void reload()} />
+          </section>
+        </div>
+
+        <div className="account-column">
+          <EmailPanel user={user} onChanged={updateUser} />
+          <SecondFactorPanel onChanged={() => void reload()} />
+          {user.role === "tutor" && <TeacherRequestPanel />}
+          <PersonalDataPanel role={user.role} />
+        </div>
 
         <section className="panel account-devices" aria-labelledby="thiet-bi">
           <div className="panel-head">

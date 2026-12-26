@@ -1,6 +1,6 @@
 # Dữ liệu mẫu
 
-`tao-du-lieu.bat` (hoặc `python -m app.demo`) tạo một khoa giả lập gần hết một học kỳ, để dùng thử và đo hệ thống với lượng dữ liệu như thật. Chạy lại thì dữ liệu mẫu cũ được thay; `tao-du-lieu.bat --xoa` xoá sạch. Tài khoản và lớp thật không bị đụng tới, vì dữ liệu mẫu được nhận ra bằng tên miền email `gv.example.com` và `sv.example.com` (tên miền dành riêng cho ví dụ, không thuộc về ai).
+`tao-du-lieu.bat` (hoặc `python -m app.demo`) tạo một khoa giả lập gần hết một học kỳ, để dùng thử và đo hệ thống với lượng dữ liệu như thật. Chạy lại thì dữ liệu mẫu cũ được thay; `tao-du-lieu.bat --xoa` xoá sạch. Tài khoản và lớp thật không bị đụng tới, vì dữ liệu mẫu được nhận ra bằng tên miền email `gv.example.com`, `sv.example.com` và `day.example.com` (tên miền dành riêng cho ví dụ, không thuộc về ai).
 
 | Loại | Số lượng (hạt giống 2026) |
 | --- | --- |
@@ -9,6 +9,8 @@
 | Câu hỏi | 420 |
 | Lần giao bài | 80 |
 | Bài làm, câu trả lời | khoảng 2.700, 53.600 |
+| Gia sư, bài kiểm tra nhanh | 1, 3 (24 học sinh lớp Toán 9, đề có công thức và hình) |
+| Yêu cầu xác nhận giảng viên | 2 đang chờ, kèm ảnh thẻ mẫu tự vẽ |
 
 Mật khẩu chung được sinh ngẫu nhiên và ghi vào `du-lieu-mo-phong/tai-khoan.txt` (không đưa lên GitHub).
 

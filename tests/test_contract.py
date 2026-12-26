@@ -10,7 +10,10 @@ SPEC = app.openapi()
 OPERATIONS = [
     (method, path, op) for path, item in SPEC["paths"].items() for method, op in item.items() if "_test" not in path
 ]
-FILES = {"/api/questions/import-template", "/api/assignments/{assignment_id}/export"}
+FILES = {
+    "/api/questions/import-template", "/api/assignments/{assignment_id}/export", "/api/quick-tests/{test_id}/export",
+    "/api/teacher-requests/{request_id}/proofs/{proof_id}", "/api/account/data", "/api/pictures/{picture_id}",
+}  # fmt: skip
 PROBLEM = {"type", "title", "status", "detail", "code", "errors", "request_id"}
 
 

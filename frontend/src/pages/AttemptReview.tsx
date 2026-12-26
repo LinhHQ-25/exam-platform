@@ -23,7 +23,10 @@ import {
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useHashTarget } from "../useHashTarget";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import RichText from "../components/RichText";
+import Figures from "../components/Figures";
+import PageProblem from "../components/PageProblem";
+import { shownEmail } from "../api";
 
 const STATUS: Record<ReviewAnswer["grade_status"], { label: string; tone: string }> = {
   auto: { label: "Chấm tự động", tone: "muted" },
@@ -141,6 +144,8 @@ function EssayGrader({
 function historyText(entry: HistoryEntry): string {
   const { position, old, new: next } = entry.detail;
   const change = old === null || old === undefined ? `${points(next)} điểm` : `${points(old)} → ${points(next)} điểm`;
+  if (entry.action === "attempt_extended") return `Cộng thêm ${entry.detail.minutes} phút`;
+  if (entry.action === "attempt_reopened") return `Mở lại bài, làm thêm ${entry.detail.minutes} phút. Lý do: ${entry.detail.reason}`;
   if (entry.action === "ai_requested") return `Câu ${position}: gửi AI chấm lại`;
   if (entry.action === "appeal_resolved") return `Câu ${position}: trả lời phúc khảo, ${Number(old) === Number(next) ? `giữ ${points(next)} điểm` : change}`;
   return `Câu ${position}: ${change}`;
@@ -169,7 +174,10 @@ function AnswerBlock({
           {answer.earned !== null ? points(answer.earned) : "?"}/{points(answer.points)}
         </span>
       </div>
-      <p className="q-content">{answer.content}</p>
+      <p className="q-content">
+        <RichText text={answer.content} />
+      </p>
+      <Figures images={answer.images} label={`câu ${answer.position}`} />
       {answer.kind === "essay" ? (
         <>
           <div className="essay-answer">
@@ -188,7 +196,7 @@ function AnswerBlock({
               {answer.explanation && (
                 <p>
                   <b>Đáp án gợi ý: </b>
-                  {answer.explanation}
+                  <RichText text={answer.explanation} />
                 </p>
               )}
             </details>
@@ -202,7 +210,9 @@ function AnswerBlock({
             return (
               <li key={choice.id} className={[choice.is_correct ? "is-correct" : "", picked ? "is-picked" : "", picked && !choice.is_correct ? "is-wrong" : ""].join(" ")}>
                 <span className="q-letter">{LETTERS[index]}</span>
-                <span>{choice.content}</span>
+                <span>
+                  <RichText text={choice.content} />
+                </span>
                 {picked && (
                   <span className="picked-tag">
                     {choice.is_correct ? <Check className="ic ic-small" aria-hidden="true" /> : <X className="ic ic-small" aria-hidden="true" />}
@@ -231,7 +241,7 @@ function AnswerBlock({
 export default function AttemptReviewPage() {
   const { id } = useParams();
   const attemptId = Number(id);
-  const { data, setData, error, loading } = useLoad(() => attemptsApi.review(attemptId), [attemptId]);
+  const { data, setData, error, loading, reload } = useLoad(() => attemptsApi.review(attemptId), [attemptId]);
   const { data: ai } = useLoad(() => documentsApi.aiStatus());
   const waiting = data?.answers.some((answer) => answer.grade_status === "waiting_ai") ?? false;
 
@@ -254,7 +264,7 @@ export default function AttemptReviewPage() {
   useHashTarget(data !== null);
   useDocumentTitle(data ? `Bài làm của ${data.student_name}` : "Bài làm");
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404 || !data) return <NotFoundPage />;
+  if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
 
   const pending = data.answers.filter((answer) => answer.grade_status === "needs_review" || answer.grade_status === "waiting_ai").length;
   const others = (roster ?? []).filter((row) => row.attempt_id && row.attempt_id !== attemptId);
@@ -277,9 +287,9 @@ export default function AttemptReviewPage() {
           <h1 className="page-title">{data.student_name}</h1>
           <p className="page-intro">
             {data.student_code ? `${data.student_code}, ` : ""}
-            {data.student_email}. Lớp {data.class_name}. Bắt đầu {dateTime(data.started_at)}
+            {shownEmail(data.student_email)}. Lớp {data.class_name}. Bắt đầu {dateTime(data.started_at)}
             {data.submitted_at ? `, nộp ${dateTime(data.submitted_at)}` : ", đang làm"}
-            {data.auto_submitted ? " (tự nộp khi hết giờ)" : ""}.
+            {data.auto_submitted ? " (hệ thống tự thu)" : ""}.
           </p>
           </div>
         </div>
@@ -348,7 +358,7 @@ export default function AttemptReviewPage() {
           {history && history.length > 0 && (
             <section className="side-panel" aria-labelledby="lich-su">
               <h2 id="lich-su" className="side-panel-title">
-                Lịch sử điểm
+                Lịch sử bài làm
               </h2>
               <ol className="history">
                 {history.map((entry, index) => (

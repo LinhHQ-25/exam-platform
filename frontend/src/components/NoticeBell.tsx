@@ -1,4 +1,4 @@
-import { Bell, ChartColumn, ClipboardList, MessageSquareWarning, PenLine, Trophy } from "lucide-react";
+import { Bell, ChartColumn, ClipboardList, MessageSquareWarning, PenLine, Trophy, UserRoundCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -11,6 +11,7 @@ const ICON: Record<Notice["kind"], ReactNode> = {
   appeal: <MessageSquareWarning className="ic ic-small" />,
   review: <PenLine className="ic ic-small" />,
   closed: <ChartColumn className="ic ic-small" />,
+  request: <UserRoundCheck className="ic ic-small" />,
 };
 
 function readSeen(key: string): number {

@@ -53,7 +53,7 @@ SECURITY_HEADERS = {
 }
 # Trang tài liệu API của FastAPI tải Swagger từ CDN nên không áp CSP này.
 WITHOUT_CSP = ("/api/docs",)
-HEALTH = ("/api/health",)
+HEALTH = "/api/health"  # chỉ đúng đường dẫn này, vì /api/health/db có hỏi database nên vẫn phải xếp hàng
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Những từ chối đáng lưu lại để nhận ra ai đang dò hệ thống.
 SUSPICIOUS = {403, 413, 429}
@@ -107,7 +107,7 @@ class Gate:
 
 
 def is_exam(path: str) -> bool:
-    return path.startswith("/api/attempts/") or path.endswith("/start")
+    return path.startswith(("/api/attempts/", "/api/join/", "/api/pictures/")) or path.endswith("/start")
 
 
 async def read_body(receive: Receive) -> list[Message]:
@@ -139,6 +139,9 @@ class SecurityMiddleware:
         user_agent.set(headers.get("user-agent", ""))
         request_id.set(secrets.token_hex(6))
         if scope["type"] == "websocket":
+            if self.too_many(headers):
+                await send({"type": "websocket.close", "code": 1013})
+                return
             await self.app(scope, receive, send)
             return
 
@@ -184,7 +187,7 @@ class SecurityMiddleware:
 
     async def handle(self, scope: Scope, headers: Headers, receive: Receive, send: Send) -> Response | None:
         path = scope["path"]
-        if not path.startswith("/api") or path.startswith(HEALTH):
+        if not path.startswith("/api") or path == HEALTH:
             await self.app(scope, receive, send)
             return None
 

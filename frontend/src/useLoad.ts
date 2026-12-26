@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "./api";
 
@@ -11,15 +11,20 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps);
 
+  // Chuyển nhanh giữa hai trang thì câu trả lời tới sau có thể là của trang cũ; chỉ nhận lượt hỏi mới nhất.
+  const latest = useRef(0);
+
   const reload = useCallback(async () => {
+    const turn = (latest.current += 1);
     setLoading(true);
     setError(null);
     try {
-      setData(await run());
+      const next = await run();
+      if (turn === latest.current) setData(next);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught : new ApiError(0, "Không tải được dữ liệu. Thử lại."));
+      if (turn === latest.current) setError(caught instanceof ApiError ? caught : new ApiError(0, "Không tải được dữ liệu. Thử lại."));
     } finally {
-      setLoading(false);
+      if (turn === latest.current) setLoading(false);
     }
   }, [run]);
 

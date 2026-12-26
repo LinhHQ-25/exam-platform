@@ -60,6 +60,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install --require-hashes -r requirements.lock && pip install -r e2e/requirements.txt
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: playwright install --with-deps chromium
+      - name: Chạy thử bằng trình duyệt
+        run: pytest e2e
+
   docker:
     runs-on: ubuntu-latest
     needs: [backend, frontend]

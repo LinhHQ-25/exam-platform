@@ -6,17 +6,26 @@
 import re
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.main import app
+from app.models import User
+from app.security import open_session
 from tests.test_exam_flow import assign, iso, setup  # noqa: F401
 
 PUBLIC = {
     ("post", "/api/auth/register"), ("post", "/api/auth/login"), ("post", "/api/auth/logout"), ("get", "/api/auth/session"),
-    ("post", "/api/auth/forgot-password"), ("post", "/api/auth/reset-password"),
+    ("post", "/api/auth/forgot-password"), ("post", "/api/auth/reset-password"), ("post", "/api/auth/reset-by-link"),
+    ("post", "/api/auth/verify-email"), ("post", "/api/auth/resend-code"),
     ("get", "/api/site"), ("get", "/api/samples"), ("get", "/api/samples/{slug}"), ("post", "/api/samples/{slug}/results"),
     ("get", "/api/health"), ("get", "/api/health/db"),
+    # Hình câu hỏi thì địa chỉ ngẫu nhiên chính là chìa khoá.
+    ("get", "/api/pictures/{picture_id}"),
 }  # fmt: skip
-OPERATIONS = [(method, path) for path, item in app.openapi()["paths"].items() for method in item]
+ALL = [(method, path) for path, item in app.openapi()["paths"].items() for method in item]
+# Học sinh vào phòng kiểm tra nhanh không có tài khoản mà giữ vé riêng của phòng, nên được thử riêng ở cuối tệp.
+BY_TICKET = [(method, path) for method, path in ALL if path.startswith("/api/join/")]
+OPERATIONS = [operation for operation in ALL if operation not in BY_TICKET]
 QUESTION = {"kind": "single", "content": "Câu?", "choices": [{"content": "A", "is_correct": True}, {"content": "B"}]}
 
 
@@ -39,6 +48,17 @@ def bodies(world: dict) -> dict:
         "/api/appeals/{appeal_id}/resolve": {"points": 1, "reply": "Đã xem lại bài"},
         "/api/assignments/{assignment_id}/integrity/review": {"first_id": world["attempt_id"], "verdict": "cleared"},
         "/api/courses/{course_id}/questions/generate": {"count": 1},
+        "/api/quick-tests/{test_id}": {"title": "Bài bị sửa"},
+        "/api/quick-tests/{test_id}/extend": {"minutes": 5},
+        "/api/quick-tests/{test_id}/key": {"question_id": 1, "answers": [1]},
+        "/api/teacher-requests/{request_id}/reject": {"reason": "Không cho duyệt"},
+        "/api/join/{code}/answers/{question_id}": {"choice_ids": [1]},
+        "/api/courses/{course_id}/questions/batch": {"questions": [QUESTION]},
+        "/api/assignments/{assignment_id}/close": {"collect": True},
+        "/api/attempts/{attempt_id}/extend": {"minutes": 5},
+        "/api/attempts/{attempt_id}/reopen": {"minutes": 5, "reason": "Bấm nộp nhầm"},
+        "/api/admin/users/{user_id}/lock": {"reason": "Tài khoản lạ"},
+        "/api/admin/users/{user_id}/role": {"role": "teacher"},
     }
 
 
@@ -58,6 +78,15 @@ def world(client, setup, make_user):  # noqa: F811
         json={"question_id": s["single"]["id"], "reason": "Xin xem lại điểm câu này"},
         headers=s["student"],
     ).json()
+    quick = {"title": "Kiểm tra 15 phút", "questions": [{"kind": "single", "text": "1 + 1 = ?", "options": ["1", "2"], "answers": [2]}]}
+    room = client.post("/api/quick-tests", json=quick, headers=s["teacher"]).json()
+    client.post(f"/api/quick-tests/{room['id']}/open", headers=s["teacher"])
+    TestClient(app).post(f"/api/join/{room['code']}", json={"name": "Học Sinh"})
+    entry = client.get(f"/api/quick-tests/{room['id']}/entries", headers=s["teacher"]).json()["items"][0]
+    proof = {"files": ("the.png", b"\x89PNG\r\n\x1a\n" + b"0" * 50)}
+    asked = client.post(
+        "/api/teacher-requests", data={"workplace": "Trường ĐH Khác"}, files=proof, headers=make_user("gs@example.com", "tutor")
+    ).json()
     sessions = client.get("/api/auth/sessions", headers=s["student"]).json()["items"]
     me = client.get("/api/auth/me", headers=s["student"]).json()
     return dict(
@@ -66,8 +95,20 @@ def world(client, setup, make_user):  # noqa: F811
         other_student=make_user("sv2@example.com", name="Lê Thị Lạ"),
         class_id=s["classroom"]["id"], course_id=s["course"]["id"], question_id=s["single"]["id"], exam_id=s["exam"]["id"],
         assignment_id=assignment["id"], attempt_id=attempt["id"], appeal_id=appeal["id"], document_id=document["id"],
-        session_id=sessions[0]["id"], student_id=me["id"],
+        session_id=sessions[0]["id"], student_id=me["id"], test_id=room["id"], code=room["code"], entry_id=entry["id"],
+        request_id=asked["id"], proof_id=asked["proofs"][0]["id"], user_id=me["id"],
+        admin=make_admin(client),
     )  # fmt: skip
+
+
+def make_admin(client) -> dict:
+    with client.session_factory() as db:
+        user = User(full_name="Quản Trị", email="qt@example.com", password_hash="x", role="admin")
+        db.add(user)
+        db.flush()
+        token = open_session(db, user)
+        db.commit()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def call(client, world, method: str, path: str, headers: dict):
@@ -102,16 +143,26 @@ def test_strangers_never_reach_other_peoples_records(client, world):
     assert snapshot(client, world) == before
 
 
+def test_admin_manages_accounts_but_not_teaching(client, world):
+    """Quản trị viên không đọc được đề, bài làm hay điểm của bất kỳ lớp nào."""
+    for method, path in OPERATIONS:
+        if (method, path) in PUBLIC or "{" not in path or "{slug}" in path or path.startswith(("/api/admin/", "/api/teacher-requests/")):
+            continue
+        response = call(client, world, method, path, world["admin"])
+        assert response.status_code in (403, 404), f"{method} {path}: {response.status_code}"
+
+
 def snapshot(client, world) -> list:
     paths = ("classes/{class_id}", "courses/{course_id}", "questions/{question_id}", "exams/{exam_id}",
-             "assignments/{assignment_id}", "attempts/{attempt_id}/review", "attempts/{attempt_id}/history")  # fmt: skip
+             "assignments/{assignment_id}", "attempts/{attempt_id}/review", "attempts/{attempt_id}/history",
+             "quick-tests/{test_id}/entries", "quick-tests/{test_id}/stats")  # fmt: skip
     found = [client.get(f"/api/{path.format(**world)}", headers=world["teacher"]) for path in paths]
     assert all(response.status_code == 200 for response in found)
     return [response.json() for response in found]
 
 
 def test_lists_only_contain_own_records(client, world):
-    for path in ("classes", "courses", "exams", "assignments", "appeals", "notices"):
+    for path in ("classes", "courses", "exams", "assignments", "appeals", "notices", "quick-tests"):
         assert client.get(f"/api/{path}", headers=world["other_teacher"]).json() == {"items": [], "total": 0}, path
     for path in ("classes", "assignments", "appeals", "notices", "review"):
         assert client.get(f"/api/{path}", headers=world["other_student"]).json() == {"items": [], "total": 0}, path
@@ -123,3 +174,14 @@ def test_student_cannot_read_answers_during_the_exam(client, world, setup):  # n
     started = client.post(f"/api/assignments/{assignment['id']}/start", headers=s["student"])
     for leak in ("is_correct", "explanation", "rubric"):
         assert leak not in started.text
+
+
+def test_quick_room_without_a_ticket_shows_nothing(client, world):
+    """Biết mã phòng chỉ xem được tên bài và xin vào; đăng nhập bằng tài khoản khác cũng không thay được vé."""
+    client.post(f"/api/quick-tests/{world['test_id']}/start", headers=world["teacher"])
+    assert len(BY_TICKET) == 8
+    for method, path in BY_TICKET:
+        if path == "/api/join/{code}":
+            continue
+        for who in ({}, world["student"], world["other_teacher"]):
+            assert call(client, world | {"question_id": 1}, method, path, who).status_code in (404, 409), f"{method} {path}"

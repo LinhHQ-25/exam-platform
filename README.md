@@ -7,15 +7,17 @@ Nền tảng thi trực tuyến cho lớp học phần đại học: ngân hàng
 **Giảng viên**
 
 - Học phần với ngân hàng câu hỏi: một đáp án, nhiều đáp án, tự luận; chương, độ khó, lời giải, barem
-- Nhập hàng loạt câu hỏi từ Excel theo tệp mẫu (lỗi ở dòng nào thì báo dòng đó, không nhập dở dang)
+- Công thức LaTeX giữa hai dấu `$` và hình minh hoạ trong câu hỏi
+- Nhập hàng loạt từ tệp Word (giữ hình, công thức Equation, số thứ tự tự động và đáp án gạch chân hay tô đỏ) hoặc từ Excel theo tệp mẫu (lỗi ở dòng nào thì báo dòng đó, không nhập dở dang)
 - AI soạn câu hỏi nháp từ giáo trình của học phần, giảng viên sửa rồi mới lưu
 - Soạn đề: chọn câu thủ công hoặc bốc ngẫu nhiên theo ma trận chương và độ khó, chia điểm, nhân bản đề
-- Lớp học phần có mã lớp và đường dẫn mời
+- Lớp học phần có mã lớp và đường dẫn mời; hết học kỳ thì lưu trữ, điểm vẫn tra được
 - Giao một đề cho nhiều lớp, mỗi lớp một khung giờ; xáo câu và đáp án; chọn thời điểm công bố điểm
 - Theo dõi phòng thi qua WebSocket: ai đang làm, làm tới đâu, ai đã nộp, cảnh báo giám sát
+- Cộng giờ cho từng sinh viên, mở lại bài lỡ bấm nộp, đóng bài sớm và chọn thu ngay hay để người đang làm làm nốt; đáp án chỉ mở khi người cuối cùng đã nộp
 - Phân tích đề sau khi thi: phổ điểm, mức đạt theo chương, độ khó và độ phân biệt từng câu, lựa chọn của từng phương án, độ tin cậy Cronbach alpha; tự đánh dấu câu nghi sai đáp án
 - Đối chiếu bài làm: tìm cặp bài giống nhau tới mức khó trùng hợp và người rời trang nhiều lần, đặt hai bài cạnh nhau để giảng viên tự kết luận
-- Phúc khảo: xem yêu cầu cạnh bài làm, giữ hoặc sửa điểm rồi trả lời
+- Phúc khảo trong thời hạn tự đặt cho từng bài: xem yêu cầu cạnh bài làm, giữ hoặc sửa điểm rồi trả lời
 - Chấm tự luận: AI đề xuất điểm kèm nhận xét theo từng ý barem, giảng viên duyệt hoặc sửa
 - Xuất Excel gồm bảng điểm và phân tích câu hỏi
 
@@ -27,7 +29,26 @@ Nền tảng thi trực tuyến cho lớp học phần đại học: ngân hàng
 - Gửi phúc khảo cho từng câu, theo dõi trả lời trong mục thông báo
 - Ôn lại đề đã đóng nếu giảng viên mở
 
-**Trang công khai**: giới thiệu, đề mẫu làm thử không cần tài khoản kèm phổ điểm thật của những người đã làm, đặt lại mật khẩu qua email.
+**Kiểm tra nhanh** (giảng viên và gia sư dạy lớp ngoài trường)
+
+- Dán cả đề vào một ô, hoặc đưa tệp Word có hình và công thức: máy tự tách câu, phương án và đáp án (dấu `*`, dòng “Đáp án: B”, bảng đáp án cuối đề, chữ cái gạch chân hay tô đỏ trong Word)
+- Mở phòng lấy mã sáu ký tự và mã QR. Học sinh vào bằng tên, không cần tài khoản; hoặc chọn tên trong danh sách cho trước để biết ai vắng
+- Làm cùng lúc (phòng chờ, đếm ngược, chung một đồng hồ, thêm giờ được) hoặc làm tự do tới hạn chót
+- Câu một đáp án, nhiều đáp án và trả lời ngắn, chấm ngay khi nộp; sửa đáp án sai thì chấm lại mọi bài
+- Phổ điểm, tỉ lệ đúng từng câu, xuất Excel, chép bảng điểm dạng chữ để gửi vào nhóm lớp, dùng lại đề cho lớp khác
+
+**Quản trị viên**
+
+- Duyệt người chưa có mã giảng viên: xem ảnh hoặc PDF minh chứng, duyệt hoặc từ chối kèm lý do. Trong lúc chờ, người gửi vẫn dùng được Kiểm tra nhanh
+- Tìm, khoá, mở khoá tài khoản, giúp người quên mật khẩu hoặc mất điện thoại; xem nhật ký thao tác và tình trạng hệ thống. Không xem được bài làm và điểm của lớp nào
+
+**Tài khoản**
+
+- Đăng ký và quên mật khẩu bằng mã sáu số gửi qua email
+- Xác thực hai lớp bằng ứng dụng trên điện thoại, kèm mã khôi phục
+- Xem và đăng xuất từng thiết bị, đổi email, tải dữ liệu của mình, đóng tài khoản
+
+**Trang công khai**: giới thiệu, đề mẫu làm thử không cần tài khoản kèm phổ điểm thật của những người đã làm, quyền riêng tư và điều khoản sử dụng.
 
 ## Giao diện
 
@@ -38,6 +59,10 @@ Nền tảng thi trực tuyến cho lớp học phần đại học: ngân hàng
 | ![Soạn đề](docs/anh/soan-de.webp) | ![Chấm bài](docs/anh/cham-bai.webp) |
 | **Phân tích đề sau khi thi** | **Phúc khảo trên bài làm** |
 | ![Phân tích đề](docs/anh/phan-tich.webp) | ![Phúc khảo](docs/anh/phuc-khao.webp) |
+| **Kiểm tra nhanh: phòng thi có mã và QR** | **Kiểm tra nhanh: tỉ lệ đúng từng câu** |
+| ![Phòng kiểm tra nhanh](docs/anh/kiem-tra-nhanh.webp) | ![Phân tích từng câu](docs/anh/kiem-tra-nhanh-tung-cau.webp) |
+| **Lấy đề từ Word, giữ hình và công thức** | **Quản trị tài khoản** |
+| ![Nhập từ Word](docs/anh/nhap-word.webp) | ![Quản trị](docs/anh/quan-tri.webp) |
 | **Tìm cặp bài giống nhau khác thường** | **Đặt hai bài cạnh nhau để kết luận** |
 | ![Đối chiếu](docs/anh/doi-chieu.webp) | ![So hai bài](docs/anh/so-hai-bai.webp) |
 
@@ -73,7 +98,7 @@ flowchart LR
 
 ## API
 
-81 thao tác theo cùng một quy ước: danh sách `{items, total}`, lỗi theo RFC 9457, trường lạ bị từ chối. Kiểu dữ liệu TypeScript của giao diện được sinh từ mô tả API, nên hai bên lệch nhau thì build báo lỗi. Chi tiết: [docs/api.md](docs/api.md).
+146 thao tác theo cùng một quy ước: danh sách `{items, total}`, lỗi theo RFC 9457, trường lạ bị từ chối. Kiểu dữ liệu TypeScript của giao diện được sinh từ mô tả API, nên hai bên lệch nhau thì build báo lỗi. Chi tiết: [docs/api.md](docs/api.md).
 
 ## Chịu tải
 
@@ -83,9 +108,9 @@ Hàng chờ có giới hạn, chỗ dành riêng cho bài đang làm, giao diệ
 
 Tự đối chiếu với OWASP ASVS 5.0 mức 1, kèm phần còn thiếu: [docs/bao-mat.md](docs/bao-mat.md). Vài điểm chính:
 
-
 - Phiên đăng nhập nằm trên máy chủ, trình duyệt giữ cookie `HttpOnly`, `SameSite=Strict` (thêm `Secure` và tiền tố `__Host-` khi chạy HTTPS). Database chỉ lưu mã băm của token. Đăng xuất, đổi mật khẩu hay thu hồi một thiết bị có hiệu lực ngay.
 - Mật khẩu băm bằng Argon2, chặn 10.000 mật khẩu phổ biến. Giới hạn tần suất cho đăng nhập, mã giảng viên, mã lớp và AI; giới hạn theo IP đủ rộng để cả lớp dùng chung mạng trường.
+- Mã email sống 15 phút, sai 5 lần thì hỏng. Mã xác thực hai lớp không dùng lại được, khoá của nó không nằm trong database.
 - Content-Security-Policy không cho mã viết thẳng trong trang; thư viện nhận diện khuôn mặt do máy chủ tự phục vụ. Yêu cầu ghi từ trang khác bị chặn theo Origin.
 - Tệp tải lên bị giới hạn dung lượng, số trang và độ bung của tệp nén. Tệp Excel xuất ra không chứa công thức do người dùng nhập.
 - Nhật ký thao tác ghi ai sửa điểm, lúc nào, từ bao nhiêu thành bao nhiêu; giảng viên xem được ở từng bài.
@@ -98,10 +123,10 @@ Tự đối chiếu với OWASP ASVS 5.0 mức 1, kèm phần còn thiếu: [doc
 ## Công nghệ
 
 - Backend: Python, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL, WebSocket, pytest
-- Frontend: React 19, TypeScript, Vite, React Router, MediaPipe Tasks Vision, ONNX Runtime Web
+- Frontend: React 19, TypeScript, Vite, React Router, KaTeX, MediaPipe Tasks Vision, ONNX Runtime Web
 - Học máy: PyTorch, Hugging Face Transformers (D-FINE), ONNX, pycocotools
 - Xử lý tệp: openpyxl, pypdf, python-docx
-- Vận hành: Docker, GitHub Actions
+- Vận hành: Docker, GitHub Actions, Playwright
 
 ## Chạy trên máy (Windows)
 
@@ -109,7 +134,15 @@ Tự đối chiếu với OWASP ASVS 5.0 mức 1, kèm phần còn thiếu: [doc
 2. Sao chép `.env.example` thành `.env`, đổi mật khẩu và mã giảng viên.
 3. Mở Docker Desktop, rồi chạy `chay.bat`.
    Muốn có sẵn dữ liệu để xem, chạy thêm `tao-du-lieu.bat`.
+   Muốn duyệt giảng viên thật, chạy `tao-quan-tri.bat` để tạo tài khoản quản trị viên.
 4. Mở http://127.0.0.1:8000. Tài liệu API: http://127.0.0.1:8000/api/docs
+
+| Tệp | Dùng khi |
+| --- | --- |
+| `bat-gui-thu.bat` | Bật gửi mã đăng ký và mã quên mật khẩu qua Gmail. Hỏi địa chỉ và mật khẩu ứng dụng, gửi thử một thư rồi mới lưu |
+| `mo-wifi.bat` | Cho điện thoại cùng mạng Wi-Fi vào phòng kiểm tra nhanh. Giám sát bằng camera thì vẫn cần HTTPS |
+| `kiem-tra-cau-hinh.bat` | Xem database, gửi thư và AI đã sẵn sàng chưa |
+| `sao-luu.bat`, `khoi-phuc.bat` | Sao lưu và khôi phục database |
 
 Phát triển giao diện: trong thư mục `frontend`, chạy `npm install` rồi `npm run dev`, mở http://127.0.0.1:5173.
 
@@ -129,10 +162,12 @@ Hoặc với Claude: `AI_PROVIDER=anthropic`, `AI_MODEL`, `AI_API_KEY`. Mọi d�
 ## Kiểm thử
 
 ```
-pytest -q
+pytest -q                       # máy chủ
+npm --prefix frontend test      # phần tách đề và công thức của giao diện
+pytest e2e                      # hai luồng chính bằng trình duyệt thật, cách cài ở đầu tệp e2e/test_luong_chinh.py
 ```
 
-168 bài kiểm thử, trong đó 6 bài về migration, thao tác cùng lúc và nhiều tiến trình cần PostgreSQL (bật bằng biến `TEST_DATABASE_URL`), còn lại chạy trên SQLite trong bộ nhớ. `tests/test_access.py` thử mọi đường dẫn bằng tài khoản lạ, `tests/test_contract.py` kiểm mọi đường dẫn theo quy ước API. Gồm cả luồng thi đầy đủ, tự nộp khi hết giờ, chấm AI với dịch vụ giả, phân tích đề, phúc khảo, WebSocket và nhập Excel. GitHub Actions chạy kiểm thử backend trên cả SQLite lẫn PostgreSQL 17, build giao diện và build Docker image ở mỗi lần đẩy code.
+327 bài kiểm thử máy chủ, trong đó 6 bài về migration, thao tác cùng lúc và nhiều tiến trình cần PostgreSQL (bật bằng biến `TEST_DATABASE_URL`), còn lại chạy trên SQLite trong bộ nhớ. `tests/test_access.py` thử mọi đường dẫn bằng tài khoản lạ, `tests/test_contract.py` kiểm mọi đường dẫn theo quy ước API. Gồm cả luồng thi đầy đủ, tự nộp khi hết giờ, chấm AI với dịch vụ giả, phân tích đề, phúc khảo, WebSocket và nhập Excel. Kiểm thử trình duyệt đi trọn hai luồng: gia sư dán đề, mở phòng, học sinh vào bằng mã trên điện thoại; giảng viên giao bài, sinh viên làm, giảng viên thấy điểm. GitHub Actions chạy kiểm thử máy chủ trên cả SQLite lẫn PostgreSQL 17, kiểm thử trình duyệt, build giao diện và build Docker image ở mỗi lần đẩy code.
 
 ## Deploy
 
@@ -142,7 +177,7 @@ Image Docker build cả giao diện lẫn máy chủ:
 docker compose --profile full up --build
 ```
 
-Trên dịch vụ có sẵn PostgreSQL, đặt `DATABASE_URL`, `SECRET_KEY` (ít nhất 32 ký tự), `TEACHER_CODE`, `FORWARDED_ALLOW_IPS=*` nếu đứng sau proxy HTTPS (và các biến AI nếu dùng). Đặt `WEB_CONCURRENCY` bằng số nhân CPU để chạy nhiều tiến trình. Muốn gửi thư đặt lại mật khẩu thì thêm các biến `SMTP_*`, `MAIL_FROM`, `PUBLIC_URL`; chưa có thì dùng `python -m app.account dat-lai <email>`. Camera chỉ hoạt động khi trang chạy qua HTTPS.
+Trên dịch vụ có sẵn PostgreSQL, đặt `DATABASE_URL`, `SECRET_KEY` (ít nhất 32 ký tự), `TEACHER_CODE`, `FORWARDED_ALLOW_IPS=*` nếu đứng sau proxy HTTPS (và các biến AI nếu dùng). Đặt `WEB_CONCURRENCY` bằng số nhân CPU để chạy nhiều tiến trình. Đặt `PUBLIC_URL` là địa chỉ người dùng mở, `CONTACT_EMAIL` là địa chỉ liên hệ. Muốn gửi mã qua email thì thêm các biến `SMTP_*` và `MAIL_FROM`; chưa có thì quản trị viên cấp đường dẫn đặt lại mật khẩu trên trang. Chạy `python -m app.check` để kiểm tra cấu hình. Camera chỉ hoạt động khi trang chạy qua HTTPS.
 
 ## Nguồn ảnh
 

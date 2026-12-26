@@ -18,8 +18,11 @@ for kind, suffixes in {
     "text/css": (".css",),
     "text/html": (".html",),
     "application/json": (".json",),
+    "application/manifest+json": (".webmanifest",),
     "application/wasm": (".wasm",),
+    "text/plain": (".txt",),
     "image/svg+xml": (".svg",),
+    "image/png": (".png",),
     "image/webp": (".webp",),
     "font/woff2": (".woff2",),
 }.items():

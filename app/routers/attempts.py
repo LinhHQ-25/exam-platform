@@ -7,16 +7,19 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import audit
 from app.api import Id, Page, whole
-from app.access import own_attempt, own_attempt_locked, teacher_attempt
+from app.access import not_found, own_attempt, own_attempt_locked, teacher_attempt
 from app.database import get_db
 from app.grading import (
     GRACE,
+    MAX_EXTRA,
+    appeal_until,
     details_visible,
     exam_items,
     expire_if_needed,
     finalize,
     lock_attempt,
     recompute,
+    score10,
     student_score,
     total_points,
 )
@@ -26,6 +29,7 @@ from app.schemas import (
     AnswerIn,
     AppealBrief,
     AttemptChoice,
+    AttemptClock,
     AttemptOut,
     AttemptQuestion,
     AttemptResult,
@@ -33,8 +37,10 @@ from app.schemas import (
     ChoiceOut,
     EventIn,
     EventOut,
+    ExtendIn,
     GradeIn,
     HistoryEntry,
+    ReopenIn,
     ResultQuestion,
     ReviewAnswer,
     SavedAnswer,
@@ -73,6 +79,7 @@ def attempt_payload(attempt: Attempt) -> AttemptOut:
                 id=question_id,
                 kind=item.question.kind,
                 content=item.question.content,
+                images=item.question.images,
                 points=item.points,
                 choices=[AttemptChoice(id=cid, content=by_id[cid].content) for cid in order if cid in by_id],
             )
@@ -147,6 +154,17 @@ def get_attempt(
     expire_if_needed(db, attempt)
     follow_device(db, attempt, session)
     return attempt_payload(attempt)
+
+
+@router.get("/{attempt_id}/clock", response_model=AttemptClock)
+def clock(attempt_id: Id, user: User = Depends(student_only), db: Session = Depends(get_db)):
+    """Trang làm bài hỏi vài chục giây một lần: giảng viên có thể vừa cộng giờ hoặc thu bài."""
+    row = db.execute(
+        select(Attempt.deadline_at, Attempt.submitted_at).where(Attempt.id == attempt_id, Attempt.student_id == user.id)
+    ).one_or_none()
+    if row is None:
+        raise not_found("Không tìm thấy bài làm")
+    return AttemptClock(deadline_at=row.deadline_at, server_time=now(), submitted=row.submitted_at is not None)
 
 
 @router.put("/{attempt_id}/answers/{question_id}", response_model=SavedAnswer)
@@ -235,6 +253,7 @@ def result_of(attempt: Attempt) -> AttemptResult:
                     id=question_id,
                     kind=item.question.kind,
                     content=item.question.content,
+                    images=item.question.images,
                     points=item.points,
                     choices=[ChoiceOut.model_validate(by_id[cid]) for cid in order if cid in by_id] or None,
                     choice_ids=answer.choice_ids if answer else [],
@@ -254,9 +273,10 @@ def result_of(attempt: Attempt) -> AttemptResult:
         auto_submitted=attempt.auto_submitted,
         score=shown,
         total_points=total,
-        score10=(shown * 10 / total).quantize(Decimal("0.01")) if shown is not None and total else None,
+        score10=score10(shown, total),
         pending=pending,
         details_visible=visible,
+        appeal_until=appeal_until(attempt) if visible else None,
         questions=questions,
     )
 
@@ -285,6 +305,7 @@ def review_of(attempt: Attempt) -> AttemptReview:
                 position=position,
                 kind=item.question.kind,
                 content=item.question.content,
+                images=item.question.images,
                 points=item.points,
                 choices=[ChoiceOut.model_validate(choice) for choice in item.question.choices],
                 rubric=item.question.rubric,
@@ -325,7 +346,7 @@ def review(attempt_id: Id, user: User = Depends(teacher_only), db: Session = Dep
     return review_of(attempt)
 
 
-HISTORY_ACTIONS = ("graded", "ai_requested", "appeal_resolved", "key_changed")
+HISTORY_ACTIONS = ("graded", "ai_requested", "appeal_resolved", "key_changed", "attempt_extended", "attempt_reopened")
 
 
 @router.get("/{attempt_id}/history", response_model=Page[HistoryEntry])
@@ -385,7 +406,7 @@ def grade(
         ai=answer.ai_points,
     )
     answer.points = data.points
-    answer.feedback = data.feedback.strip()
+    answer.feedback = data.feedback
     answer.grade_status = "reviewed"
     recompute(attempt)
     db.commit()
@@ -394,11 +415,55 @@ def grade(
     return review_of(attempt)
 
 
+def add_minutes(attempt: Attempt, minutes: int) -> None:
+    if attempt.extra_minutes + minutes > MAX_EXTRA:
+        left = MAX_EXTRA - attempt.extra_minutes
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Mỗi bài được cộng nhiều nhất {MAX_EXTRA} phút, bài này còn cộng được {left} phút."
+        )
+    attempt.extra_minutes += minutes
+
+
+@router.post("/{attempt_id}/extend", response_model=AttemptClock)
+def extend(attempt_id: Id, data: ExtendIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    """Cộng giờ cho riêng một sinh viên, ví dụ khi máy hỏng giữa chừng. Trang làm bài tự nhận hạn mới."""
+    attempt = lock_attempt(db, teacher_attempt(attempt_id, user, db))
+    if attempt.submitted_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Sinh viên đã nộp bài. Dùng Mở lại bài nếu cần cho làm tiếp.")
+    add_minutes(attempt, data.minutes)
+    attempt.deadline_at = max(aware(attempt.deadline_at), now()) + timedelta(minutes=data.minutes)
+    audit.record(db, user, "attempt_extended", "attempt", attempt.id, minutes=data.minutes)
+    db.commit()
+    hub.publish(attempt.assignment_id, {"type": "attempt", "student_id": attempt.student_id})
+    return AttemptClock(deadline_at=attempt.deadline_at, server_time=now(), submitted=False)
+
+
+@router.post("/{attempt_id}/reopen", response_model=AttemptClock)
+def reopen(attempt_id: Id, data: ReopenIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    """Cho làm tiếp bài đã nộp, ví dụ khi bấm nộp nhầm. Câu trả lời cũ giữ nguyên, điểm đã chấm bị bỏ."""
+    attempt = lock_attempt(db, teacher_attempt(attempt_id, user, db))
+    if attempt.submitted_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Sinh viên vẫn đang làm bài. Dùng Cộng giờ nếu cần thêm thời gian.")
+    if details_visible(attempt.assignment):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đáp án của bài này đã được công bố nên không mở lại được.")
+    add_minutes(attempt, data.minutes)
+    attempt.submitted_at, attempt.auto_submitted = None, False
+    attempt.deadline_at = now() + timedelta(minutes=data.minutes)
+    for answer in attempt.answers:
+        answer.points, answer.grade_status, answer.feedback = None, "auto", ""
+        answer.ai_points, answer.ai_feedback, answer.ai_error = None, "", ""
+    recompute(attempt)
+    audit.record(db, user, "attempt_reopened", "attempt", attempt.id, minutes=data.minutes, reason=data.reason)
+    db.commit()
+    hub.publish(attempt.assignment_id, {"type": "attempt", "student_id": attempt.student_id})
+    return AttemptClock(deadline_at=attempt.deadline_at, server_time=now(), submitted=False)
+
+
 @router.post("/{attempt_id}/answers/{question_id}/regrade", response_model=AttemptReview)
 def regrade(attempt_id: Id, question_id: Id, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
     from app import ai
 
-    attempt = teacher_attempt(attempt_id, user, db)
+    attempt = lock_attempt(db, teacher_attempt(attempt_id, user, db))
     answer, _ = essay_answer(db, attempt, question_id)
     if not ai.enabled():
         raise HTTPException(status.HTTP_409_CONFLICT, "Chưa cấu hình AI nên chưa chấm tự động được.")

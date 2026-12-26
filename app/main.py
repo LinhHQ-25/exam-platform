@@ -8,12 +8,14 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import api, migrations, samples, static
+from app import api, mailer, migrations, samples, static
 from app import models  # noqa: F401  (đăng ký các bảng với Base)
 from app.database import SessionLocal, engine
 from app.middleware import SecurityMiddleware
 from app.realtime import Bridge, hub
 from app.routers import (
+    account,
+    admin,
     appeals,
     assignments,
     attempts,
@@ -23,11 +25,15 @@ from app.routers import (
     documents,
     exams,
     integrity,
+    join,
     live,
     notices,
+    pictures,
     questions,
+    quick,
     review,
     site,
+    teacher_requests,
 )
 from app.worker import Worker
 
@@ -53,6 +59,7 @@ async def lifespan(app: FastAPI):
         worker.stop()
     if bridge:
         bridge.stop()
+    mailer.postman.finish()
 
 
 # Trang tài liệu API nạp mã từ CDN bên ngoài, nên mặc định chỉ mở khi chạy trên máy (không đặt DATABASE_URL).
@@ -66,7 +73,11 @@ app = FastAPI(
 )
 app.add_middleware(SecurityMiddleware)
 api.install(app)
-for module in (auth, site, classes, courses, questions, exams, assignments, attempts, appeals, integrity, documents, review, notices, live):
+ROUTERS = (
+    auth, account, teacher_requests, admin, site, pictures, classes, courses, questions, exams, assignments, attempts, appeals, integrity, documents, review,
+    quick, join, notices, live,
+)  # fmt: skip
+for module in ROUTERS:
     app.include_router(module.router, prefix="/api", responses=api.ERRORS)
 
 
@@ -92,7 +103,7 @@ async def serve_frontend(request: Request, exc: StarletteHTTPException):
     """Đường dẫn không thuộc API thì trả về giao diện React để React Router xử lý."""
     path = request.url.path
     index = FRONTEND_DIR / "index.html"
-    if exc.status_code == 404 and request.method == "GET" and not path.startswith("/api") and index.is_file():
+    if exc.status_code == 404 and request.method in ("GET", "HEAD") and not path.startswith("/api") and index.is_file():
         file = static.find(FRONTEND_DIR, path)
         if file is not None:
             return static.respond(request, file)

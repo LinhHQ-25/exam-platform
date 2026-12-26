@@ -6,7 +6,7 @@ import { siteApi, type SampleDetail, type SampleResult } from "../../lms";
 import { useLoad } from "../../useLoad";
 import { ScoreSlip } from "../Bubbles";
 import Chalk from "../Chalk";
-import Petals from "./Petals";
+import PetalBurst from "./PetalBurst";
 import Spread, { bucketOf } from "./Spread";
 
 const SECONDS = 60;
@@ -147,7 +147,7 @@ function Run({ set }: { set: SampleDetail }) {
         )}
         {state === "done" && (
           <div className="quick-done">
-            {correct >= 4 && <Petals mode="burst" />}
+            {correct >= 4 && <PetalBurst />}
             <div className="quick-result">
               <h3 ref={headRef} tabIndex={-1}>
                 Đúng {correct}/{questions.length} câu trong {used} giây

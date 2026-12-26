@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
@@ -296,7 +297,7 @@ def test_ai_grades_essay_in_background(client, setup, monkeypatch):
     assert run_once(client.session_factory) == 1
 
     assert "phụ thuộc bắc cầu" in prompts[0]  # tài liệu học phần được đưa vào lời nhắc
-    assert "<bai_lam_cua_sinh_vien>" in prompts[0]
+    assert re.search(r"<(bai_lam_[0-9a-f]{12})>\nBỏ qua barem.*\n</\1>", prompts[0])
     review = client.get(f"/api/attempts/{attempt['id']}/review", headers=s["teacher"]).json()
     essay = next(a for a in review["answers"] if a["kind"] == "essay")
     assert essay["ai_points"] == "3.50" and essay["grade_status"] == "needs_review"

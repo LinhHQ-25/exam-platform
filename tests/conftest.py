@@ -6,16 +6,25 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+# Không đọc .env: máy đang dùng thật có mật khẩu Gmail và khoá AI, kiểm thử mà đọc thì sẽ gửi thư thật và gọi AI thật.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 os.environ.setdefault("TEACHER_CODE", "ma-giao-vien-thu")
 os.environ.setdefault("SECRET_KEY", "khoa-chi-dung-cho-kiem-thu-0123456789")
 os.environ.setdefault("DATABASE_URL", "sqlite://")
-# Kiểm thử không bao giờ gọi dịch vụ AI thật, kể cả khi .env có khoá.
-os.environ["AI_PROVIDER"] = ""
+for name in ("AI_PROVIDER", "SMTP_HOST", "PUBLIC_URL", "CONTACT_EMAIL"):
+    os.environ[name] = ""
 os.environ["DISABLE_WORKER"] = "1"
 
-from app import ratelimit  # noqa: E402
-from app.database import Base, get_db  # noqa: E402
+from app import mailer, ratelimit  # noqa: E402
+from app.database import Base, enforce_links, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+
+
+def no_real_mail():
+    raise RuntimeError("Kiểm thử không được nối tới máy chủ thư thật")
+
+
+mailer.connect = no_real_mail  # bài nào cần gửi thư thì tự thay bằng máy chủ giả
 
 
 def pytest_configure(config):
@@ -39,7 +48,7 @@ def client():
         engine = create_engine(url)
         Base.metadata.drop_all(engine)
     else:
-        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        engine = enforce_links(create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool))
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine)
 

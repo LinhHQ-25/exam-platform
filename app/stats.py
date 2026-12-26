@@ -129,6 +129,7 @@ def assignment_stats(db: Session, assignment: Assignment) -> AssignmentStats:
                 chapter=item.question.chapter,
                 difficulty=item.question.difficulty,
                 content=item.question.content,
+                images=item.question.images,
                 points=item.points,
                 answered=len(shares),
                 blank=sum(is_blank(answer) for answer in answers),

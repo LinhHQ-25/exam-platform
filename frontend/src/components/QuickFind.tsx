@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import type { Role } from "../api";
 import { classesApi } from "../classes";
 import { assignmentsApi, coursesApi, examsApi } from "../lms";
+import { quickApi } from "../quick";
 import { normalize } from "../text";
 import { NAV } from "../workspace";
 
@@ -14,11 +15,23 @@ interface Entry {
   to: string;
 }
 
+const PLACEHOLDER: Record<Role, string> = {
+  teacher: "Tìm lớp, học phần, đề, bài giao",
+  student: "Tìm lớp hoặc bài được giao",
+  tutor: "Tìm bài kiểm tra",
+  admin: "Tìm trang",
+};
+
 async function loadEntries(role: Role): Promise<Entry[]> {
   const pages = NAV[role].flatMap((group) => group.items).map((item) => ({ label: item.label, hint: "Trang", to: item.to }));
+  if (role === "admin") return pages;
+  const quick = role === "student" ? [] : await quickApi.list();
+  const tests = quick.map((item) => ({ label: item.title, hint: "Kiểm tra nhanh", to: `/kiem-tra-nhanh/${item.id}` }));
+  if (role === "tutor") return [...pages, ...tests];
   const [classes, assignments] = await Promise.all([classesApi.list(), assignmentsApi.list()]);
   const entries: Entry[] = [
     ...pages,
+    ...tests,
     ...classes.map((item) => ({ label: item.name, hint: "Lớp học phần", to: `/lop-hoc/${item.id}` })),
     ...assignments.map((item) => ({
       label: item.title,
@@ -111,7 +124,7 @@ export default function QuickFind({ role }: { role: Role }) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
-        placeholder={role === "teacher" ? "Tìm lớp, học phần, đề, bài giao" : "Tìm lớp hoặc bài được giao"}
+        placeholder={PLACEHOLDER[role]}
         value={query}
         onFocus={() => {
           ensureLoaded();

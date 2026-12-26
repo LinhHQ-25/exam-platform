@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload, lazyload
 from app.api import Id, Page, whole
 from app.access import not_found
 from app.database import get_db
-from app.grading import state_of
+from app.grading import finished
 from app.listing import exam_totals
 from app.models import Assignment, ClassMember, Exam, User
 from app.schemas import ChoiceOut, ReviewQuestion, ReviewSet, ReviewSetDetail
@@ -37,7 +37,7 @@ def open_sets(db: Session, user: User) -> list[Assignment]:
         )
         .order_by(Assignment.closes_at.desc())
     ).all()
-    return [assignment for assignment in assignments if state_of(assignment) == "closed"]
+    return [assignment for assignment in assignments if finished(assignment)]
 
 
 @router.get("", response_model=Page[ReviewSet])
@@ -59,6 +59,7 @@ def get_set(assignment_id: Id, user: User = Depends(student_only), db: Session =
                 id=item.question.id,
                 kind=item.question.kind,
                 content=item.question.content,
+                images=item.question.images,
                 choices=[ChoiceOut.model_validate(choice) for choice in item.question.choices],
                 explanation=item.question.explanation,
             )

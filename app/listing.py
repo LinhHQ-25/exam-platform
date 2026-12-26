@@ -74,7 +74,8 @@ def teacher_figures(db: Session, assignments: list[Assignment]) -> TeacherFigure
                 Attempt.assignment_id,
                 func.count(),
                 func.count(Attempt.submitted_at),
-                func.avg(Attempt.score).filter(Attempt.submitted_at.is_not(None)),
+                # Bài còn câu tự luận chưa duyệt mới có một phần điểm, tính vào sẽ kéo trung bình xuống sai.
+                func.avg(Attempt.score).filter(Attempt.scored_at.is_not(None)),
             )
             .where(Attempt.assignment_id.in_(ids))
             .group_by(Attempt.assignment_id)

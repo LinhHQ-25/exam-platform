@@ -1,4 +1,4 @@
-"""Phát sự kiện tới giảng viên đang mở màn hình theo dõi một bài giao.
+"""Phát sự kiện tới người dạy đang mở màn hình theo dõi một bài giao hoặc một phòng kiểm tra nhanh.
 
 Các API ghi dữ liệu chạy trong luồng riêng (hàm đồng bộ), còn WebSocket chạy trên
 vòng lặp asyncio, nên tin nhắn được chuyển sang đúng vòng lặp của từng kết nối.
@@ -20,16 +20,17 @@ from sqlalchemy import Engine
 
 log = logging.getLogger("exam.live")
 CHANNEL = "exam_live"
-MAX_LISTENERS = 30  # số kết nối nhiều nhất cho một bài giao trên một tiến trình
+MAX_LISTENERS = 30  # số kết nối nhiều nhất cho một phòng trên một tiến trình
+Room = int | str  # số là bài giao, chuỗi là phòng kiểm tra nhanh
 
 
 class Hub:
     def __init__(self) -> None:
-        self._rooms: dict[int, dict[WebSocket, asyncio.AbstractEventLoop]] = {}
+        self._rooms: dict[Room, dict[WebSocket, asyncio.AbstractEventLoop]] = {}
         self._lock = threading.Lock()
         self.bridge: Bridge | None = None
 
-    def join(self, room: int, socket: WebSocket) -> bool:
+    def join(self, room: Room, socket: WebSocket) -> bool:
         with self._lock:
             members = self._rooms.setdefault(room, {})
             if len(members) >= MAX_LISTENERS:
@@ -37,22 +38,22 @@ class Hub:
             members[socket] = asyncio.get_running_loop()
             return True
 
-    def leave(self, room: int, socket: WebSocket) -> None:
+    def leave(self, room: Room, socket: WebSocket) -> None:
         with self._lock:
             members = self._rooms.get(room, {})
             members.pop(socket, None)
             if not members:
                 self._rooms.pop(room, None)
 
-    def listeners(self, room: int) -> int:
+    def listeners(self, room: Room) -> int:
         with self._lock:
             return len(self._rooms.get(room, {}))
 
-    def publish(self, room: int, message: dict[str, Any]) -> None:
+    def publish(self, room: Room, message: dict[str, Any]) -> None:
         if self.bridge is None or not self.bridge.send(room, message):
             self.deliver(room, message)
 
-    def deliver(self, room: int, message: dict[str, Any]) -> None:
+    def deliver(self, room: Room, message: dict[str, Any]) -> None:
         """Gửi tới những người đang nối vào chính tiến trình này."""
         with self._lock:
             targets = list(self._rooms.get(room, {}).items())
@@ -68,7 +69,7 @@ class Hub:
             else:
                 asyncio.run_coroutine_threadsafe(self._send(room, socket, message), loop)
 
-    async def _send(self, room: int, socket: WebSocket, message: dict[str, Any]) -> None:
+    async def _send(self, room: Room, socket: WebSocket, message: dict[str, Any]) -> None:
         try:
             await asyncio.wait_for(socket.send_json(message), timeout=10)
         except Exception:
@@ -101,7 +102,7 @@ class Bridge:
         for thread in self.threads:
             thread.join(timeout=5)
 
-    def send(self, room: int, message: dict[str, Any]) -> bool:
+    def send(self, room: Room, message: dict[str, Any]) -> bool:
         if not self.listening.is_set():
             return False
         try:

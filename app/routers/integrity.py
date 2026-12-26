@@ -174,6 +174,7 @@ def compare_attempts(
                 question_id=item.question_id,
                 position=position,
                 content=item.question.content,
+                images=item.question.images,
                 choices=[ChoiceOut.model_validate(choice) for choice in item.question.choices],
                 first=list(one),
                 second=list(two),
@@ -209,7 +210,7 @@ def review(
         if row is None:
             row = IntegrityReview(assignment_id=assignment.id, first_id=a.id, second_id=second_id)
             db.add(row)
-        row.verdict, row.note, row.reviewer_id, row.at = data.verdict, data.note.strip(), user.id, now()
+        row.verdict, row.note, row.reviewer_id, row.at = data.verdict, data.note, user.id, now()
     audit.record(
         db, user, "integrity_reviewed", "assignment", assignment.id, first=a.id, second=second_id, verdict=data.verdict
     )

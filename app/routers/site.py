@@ -1,5 +1,6 @@
 """Phần công khai: số liệu giới thiệu và đề mẫu, lấy từ database như mọi trang khác."""
 
+import os
 import threading
 import time
 from decimal import Decimal
@@ -14,7 +15,7 @@ from app.api import FieldError, InvalidInput, Page, whole
 from app.context import client_ip
 from app.database import get_db
 from app.grading import score10
-from app.models import Attempt, Classroom, SampleResult, SampleSet, User
+from app.models import Attempt, Classroom, QuickEntry, SampleResult, SampleSet, User
 from app.schemas import SampleDetail, SampleResultIn, SampleResultOut, SampleSummary, SiteInfo
 from app.timeutil import now
 
@@ -41,8 +42,10 @@ def site_info(db: Session = Depends(get_db)):
         teachers=count(db, User, User.role == "teacher"),
         students=count(db, User, User.role == "student"),
         classes=count(db, Classroom),
-        submissions=count(db, Attempt, Attempt.submitted_at.is_not(None)),
+        submissions=count(db, Attempt, Attempt.submitted_at.is_not(None)) + count(db, QuickEntry, QuickEntry.submitted_at.is_not(None)),
         mail=mailer.enabled(),
+        contact=os.environ.get("CONTACT_EMAIL", "").strip(),
+        address=mailer.public_url() if mailer.has_public_url() else "",
     )
     with _lock:
         _cache[key] = (time.monotonic() + KEEP_SECONDS, info)

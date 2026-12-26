@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, Sparkles, Trash2, Upload } from "lucide-react";
+import { FileSpreadsheet, FileUp, FileText, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -31,7 +31,8 @@ import {
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 import { CourseForm } from "./Courses";
-import NotFoundPage from "./NotFound";
+import PastePanel from "../components/quick/PastePanel";
+import PageProblem, { InlineProblem } from "../components/PageProblem";
 
 type Tab = "cau-hoi" | "de-thi" | "tai-lieu" | "cai-dat";
 const PAGE = 30;
@@ -66,7 +67,7 @@ function ImportDialog({ course, onDone, onClose }: { course: Course; onDone: (co
     <form className="import-form" onSubmit={submit} noValidate>
       <ol className="import-steps">
         <li>
-          <b>Tải tệp mẫu.</b> Mỗi dòng một câu: chương, độ khó, loại câu, nội dung, đáp án A đến F, đáp án đúng (ví dụ B
+          <b>Tải tệp mẫu.</b> Mỗi dòng một câu: chương, độ khó, loại câu, nội dung, các phương án A đến F, đáp án đúng (ví dụ B
           hoặc A, C), lời giải và barem cho câu tự luận.
           <button
             type="button"
@@ -297,22 +298,19 @@ function GenerateDialog({
 }
 
 function BankStats({ courseId, version }: { courseId: number; version: number }) {
-  const { data } = useLoad(() => questionsApi.list(courseId, { limit: 500 }), [courseId, version]);
-  const items = data?.items ?? [];
-  if (!items.length) return null;
-  const byChapter = new Map<string, number>();
-  items.forEach((item) => byChapter.set(item.chapter || "Chưa ghi chương", (byChapter.get(item.chapter || "Chưa ghi chương") ?? 0) + 1));
-  const chapters = [...byChapter.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi"));
+  const { data } = useLoad(() => questionsApi.figures(courseId), [courseId, version]);
+  if (!data?.total) return null;
+  const chapters = data.chapters.map((item): [string, number] => [item.chapter || "Chưa ghi chương", item.count]).sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }));
   const maxChapter = Math.max(...chapters.map(([, count]) => count));
-  const levels = [1, 2, 3].map((level) => items.filter((item) => item.difficulty === level).length);
-  const kinds = (Object.keys(KIND_LABEL) as Kind[]).map((kind) => ({ kind, count: items.filter((item) => item.kind === kind).length }));
+  const levels = data.difficulties;
+  const kinds = (Object.keys(KIND_LABEL) as Kind[]).map((kind, index) => ({ kind, count: data.kinds[index] ?? 0 }));
   const kindColors: Record<Kind, string> = { single: "var(--accent)", multiple: "#74bbad", essay: "#ffd877" };
   return (
     <aside className="bank-stats">
       <section className="panel">
         <h2 className="panel-title">Theo loại câu</h2>
         <div className="kind-donut">
-          <Donut parts={kinds.map((item) => ({ value: item.count, color: kindColors[item.kind] }))} size={104} label={String(items.length)} sub="câu" />
+          <Donut parts={kinds.map((item) => ({ value: item.count, color: kindColors[item.kind] }))} size={104} label={String(data.total)} sub="câu" />
           <ul className="legend">
             {kinds.map((item) => (
               <li key={item.kind}>
@@ -363,6 +361,59 @@ function BankStats({ courseId, version }: { courseId: number; version: number })
   );
 }
 
+/** Lấy cả đề từ tệp Word hoặc dán vào, xem trước rồi đưa vào ngân hàng với cùng một chương và độ khó. */
+function WordDialog({ course, chapters, onClose, onDone }: { course: Course; chapters: string[]; onClose: () => void; onDone: (count: number) => void }) {
+  const [chapter, setChapter] = useState("");
+  const [difficulty, setDifficulty] = useState("2");
+  return (
+    <div className="word-import">
+      <div className="form-row">
+        <label className="filter">
+          <span>Chương</span>
+          <input className="input" list="chuong-nhap-word" maxLength={150} placeholder="Áp dụng cho mọi câu trong lần nhập này" value={chapter} onChange={(event) => setChapter(event.target.value)} />
+          <datalist id="chuong-nhap-word">
+            {chapters.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </label>
+        <label className="filter">
+          <span>Độ khó</span>
+          <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+            {[1, 2, 3].map((level) => (
+              <option key={level} value={level}>
+                {DIFFICULTY_LABEL[level]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <PastePanel
+        action="vào ngân hàng"
+        skipUnfinished
+        onCancel={onClose}
+        onAdd={async (questions) => {
+          const { created } = await questionsApi.createMany(
+            course.id,
+            questions.map((question) => ({
+              // Ngân hàng không có loại trả lời ngắn: lưu thành tự luận, đáp án nằm ở phần gợi ý.
+              kind: question.kind === "short" ? "essay" : question.kind,
+              chapter: chapter.trim(),
+              difficulty: Number(difficulty),
+              content: question.text,
+              images: question.images,
+              explanation: question.kind === "short" ? [`Đáp án: ${question.accepts.join(" hoặc ")}`, question.explanation].filter(Boolean).join("\n") : question.explanation,
+              rubric: "",
+              choices: question.options.map((option, index) => ({ content: option, is_correct: question.answers.includes(index + 1) })),
+            })),
+          );
+          onDone(created);
+        }}
+      />
+    </div>
+  );
+}
+
 function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => void }) {
   const [filters, setFilters] = useState({ q: "", chapter: "", kind: "", difficulty: "", archived: false });
   const [query, setQuery] = useState("");
@@ -370,7 +421,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [dialog, setDialog] = useState<"new" | "import" | "ai" | Question | null>(null);
+  const [dialog, setDialog] = useState<"new" | "import" | "word" | "ai" | Question | null>(null);
   const [removing, setRemoving] = useState<Question | null>(null);
   const [notice, setNotice] = useState("");
   const { data: chapters, reload: reloadChapters } = useLoad(() => coursesApi.chapters(course.id), [course.id]);
@@ -381,7 +432,10 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
     return () => window.clearTimeout(timer);
   }, [query]);
 
+  const turn = useRef(0);
+
   async function load(offset = 0) {
+    const mine = (turn.current += 1); // đổi bộ lọc nhanh thì chỉ nhận kết quả của lần lọc cuối
     setLoading(true);
     setError("");
     try {
@@ -394,12 +448,13 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
         offset,
         limit: PAGE,
       });
+      if (mine !== turn.current) return;
       setItems((current) => (offset === 0 ? page.items : [...current, ...page.items]));
       setTotal(page.total);
     } catch (caught) {
-      setError(errorText(caught, "Không tải được câu hỏi."));
+      if (mine === turn.current) setError(errorText(caught, "Không tải được câu hỏi."));
     } finally {
-      setLoading(false);
+      if (mine === turn.current) setLoading(false);
     }
   }
 
@@ -426,6 +481,9 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
       <div className="bank-actions">
         <button type="button" className="btn btn-primary" onClick={() => setDialog("new")}>
           Thêm câu hỏi
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={() => setDialog("word")}>
+          <FileUp className="ic" aria-hidden="true" /> Nhập từ Word
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => setDialog("import")}>
           <FileSpreadsheet className="ic" aria-hidden="true" /> Nhập từ Excel
@@ -516,7 +574,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
           <EmptyState title="Không có câu nào khớp">Thử bỏ bớt bộ lọc hoặc đổi từ khoá.</EmptyState>
         ) : (
           <EmptyState title="Ngân hàng câu hỏi còn trống">
-            Thêm câu hỏi thủ công, nhập hàng loạt từ tệp Excel mẫu hoặc tải giáo trình lên để AI soạn nháp.
+            Thêm từng câu, lấy cả đề từ tệp Word, nhập từ tệp Excel mẫu, hoặc tải giáo trình lên để AI soạn nháp.
           </EmptyState>
         )
       ) : (
@@ -531,10 +589,12 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
                     <button
                       type="button"
                       className="btn btn-secondary btn-small"
-                      onClick={async () => {
-                        await questionsApi.restore(question.id);
-                        refresh("Đã khôi phục câu hỏi về ngân hàng.");
-                      }}
+                      onClick={() =>
+                        void questionsApi
+                          .restore(question.id)
+                          .then(() => refresh("Đã khôi phục câu hỏi về ngân hàng."))
+                          .catch((caught) => setError(errorText(caught)))
+                      }
                     >
                       Khôi phục
                     </button>
@@ -565,7 +625,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
       <BankStats courseId={course.id} version={version} />
       </div>
 
-      <Modal open={dialog === "new" || editing !== null} wide title={editing ? "Sửa câu hỏi" : "Thêm câu hỏi"} onClose={() => setDialog(null)}>
+      <Modal open={dialog === "new" || editing !== null} wide sticky title={editing ? "Sửa câu hỏi" : "Thêm câu hỏi"} onClose={() => setDialog(null)}>
         <QuestionEditor
           key={editing ? editing.id : "new"}
           initial={editing ? toQuestionInput(editing) : { ...EMPTY_QUESTION, chapter: filters.chapter }}
@@ -581,7 +641,19 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
         />
       </Modal>
 
-      <Modal open={dialog === "import"} wide title="Nhập câu hỏi từ Excel" onClose={() => setDialog(null)}>
+      <Modal open={dialog === "word"} wide sticky title="Nhập câu hỏi từ Word" onClose={() => setDialog(null)}>
+        <WordDialog
+          course={course}
+          chapters={chapters ?? []}
+          onClose={() => setDialog(null)}
+          onDone={(count) => {
+            setDialog(null);
+            refresh(`Đã thêm ${count} câu hỏi.`);
+          }}
+        />
+      </Modal>
+
+      <Modal open={dialog === "import"} wide sticky title="Nhập câu hỏi từ Excel" onClose={() => setDialog(null)}>
         <ImportDialog
           course={course}
           onClose={() => setDialog(null)}
@@ -592,7 +664,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
         />
       </Modal>
 
-      <Modal open={dialog === "ai"} wide title="AI soạn câu hỏi nháp" onClose={() => setDialog(null)}>
+      <Modal open={dialog === "ai"} wide sticky title="AI soạn câu hỏi nháp" onClose={() => setDialog(null)}>
         <GenerateDialog
           course={course}
           chapters={chapters ?? []}
@@ -625,9 +697,9 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
 }
 
 function ExamsTab({ course }: { course: Course }) {
-  const { data, error, loading } = useLoad(() => examsApi.list(course.id), [course.id]);
+  const { data, error, loading, reload } = useLoad(() => examsApi.list(course.id), [course.id]);
   if (loading && !data) return <PageLoading inline />;
-  if (error) return <div className="alert alert-danger">{error.message}</div>;
+  if (error) return <InlineProblem error={error} onRetry={() => void reload()} />;
   return (
     <>
       <div className="bank-actions">
@@ -727,7 +799,7 @@ function DocumentsTab({ course, onChanged }: { course: Course; onChanged: () => 
       {loading && !data ? (
         <PageLoading inline />
       ) : error ? (
-        <div className="alert alert-danger">{error.message}</div>
+        <InlineProblem error={error} onRetry={() => void reload()} />
       ) : data && data.length > 0 ? (
         <ul className="doc-list">
           {data.map((document) => (
@@ -769,15 +841,8 @@ export default function CourseDetailPage() {
   const [saved, setSaved] = useState(false);
   useDocumentTitle(data?.name ?? "Học phần");
 
-  const tab = (params.get("tab") as Tab) || "cau-hoi";
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404) return <NotFoundPage />;
-  if (error || !data)
-    return (
-      <div className="page">
-        <div className="alert alert-danger">{error?.message}</div>
-      </div>
-    );
+  if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "cau-hoi", label: `Ngân hàng câu hỏi (${data.question_count})` },
@@ -785,6 +850,7 @@ export default function CourseDetailPage() {
     { id: "tai-lieu", label: `Tài liệu cho AI (${data.document_count})` },
     { id: "cai-dat", label: "Cài đặt" },
   ];
+  const tab = tabs.find((item) => item.id === params.get("tab"))?.id ?? "cau-hoi";
 
   return (
     <div className="page page-wide">

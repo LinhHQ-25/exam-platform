@@ -5,9 +5,14 @@ import { api, SESSION_EXPIRED_EVENT, type User } from "./api";
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
+  /** Mở trang mà không hỏi được máy chủ: chưa biết đã đăng nhập hay chưa, nên không đẩy ra trang đăng nhập. */
+  offline: boolean;
+  retry: () => void;
   notice: string;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, otp?: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Đọc lại người dùng của phiên hiện tại. */
+  refresh: () => Promise<void>;
   updateUser: (user: User) => void;
   clearNotice: () => void;
 }
@@ -19,6 +24,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
+  const [offline, setOffline] = useState(false);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    currentUser()
+      .then((next) => {
+        setUser(next);
+        setOffline(false);
+      })
+      .catch(() => setOffline(true))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
     // Bản cũ lưu token trong localStorage; xoá đi để không còn nằm lại trên máy.
@@ -27,11 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Trình duyệt chặn lưu trữ thì không có gì để xoá.
     }
-    currentUser()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
-  }, []);
+    retry();
+  }, [retry]);
 
   useEffect(() => {
     function onExpired() {
@@ -44,8 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    await api("/auth/login", { form: { username: email, password } });
+  // Yêu cầu xác nhận giảng viên được duyệt trong lúc đang mở trang: quay lại tab là thấy ngay quyền mới.
+  const waiting = user?.role === "tutor";
+  useEffect(() => {
+    if (!waiting) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") currentUser().then(setUser).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [waiting]);
+
+  const login = useCallback(async (email: string, password: string, otp = "") => {
+    await api("/auth/login", { form: { username: email, password, otp } });
     setUser(await currentUser());
     setNotice("");
   }, []);
@@ -58,10 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refresh = useCallback(async () => setUser(await currentUser()), []);
   const clearNotice = useCallback(() => setNotice(""), []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, notice, login, logout, updateUser: setUser, clearNotice }}>
+    <AuthContext.Provider value={{ user, loading, offline, retry, notice, login, logout, refresh, updateUser: setUser, clearNotice }}>
       {children}
     </AuthContext.Provider>
   );

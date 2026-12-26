@@ -61,3 +61,22 @@ def test_demo_accounts_can_log_in_and_see_their_work(client):
     done = next(item for item in assignments if item["title"] == "Kiểm tra giữa kỳ")
     stats = client.get(f"/api/assignments/{done['id']}/stats").json()
     assert stats["submitted"] >= 10 and stats["reliability"] is not None
+
+
+def test_outside_people_use_the_same_rules_as_the_app(client):
+    from app import quick
+    from app.demo import outside
+    from app.models import QuickEntry, QuickTest
+    from app.routers.quick import problem_of
+
+    with client.session_factory() as db:
+        Builder(db, seed=7, password="matkhau-thu-123", scale=0.25).run()
+        entries = db.scalars(select(QuickEntry)).all()
+        assert len(entries) == 45
+        for entry in entries:
+            assert entry.correct == sum(quick.is_right(q, entry.answers.get(str(q["id"]))) for q in entry.test.questions)
+        unfinished = [q for test in db.scalars(select(QuickTest)) for q in test.questions if problem_of(q)]
+        assert len(unfinished) == 1  # đúng một câu cố ý bỏ dở trong bản nháp
+    for _, email in (outside.TUTOR, outside.ADMIN):
+        assert client.post("/api/auth/login", data={"username": email, "password": "matkhau-thu-123"}).status_code == 200
+    assert client.get("/api/teacher-requests?status=open").json()["total"] == 2

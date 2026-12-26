@@ -1,6 +1,6 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 
 import { AppealRequest } from "../components/AppealBox";
 import { ScoreSlip } from "../components/Bubbles";
@@ -10,13 +10,15 @@ import { attemptsApi, dateTime, LETTERS, points } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useHashTarget } from "../useHashTarget";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import RichText from "../components/RichText";
+import Figures from "../components/Figures";
+import PageProblem from "../components/PageProblem";
 
 export default function ResultPage() {
   const { id } = useParams();
   const attemptId = Number(id);
   const [params] = useSearchParams();
-  const { data, setData, error, loading } = useLoad(() => attemptsApi.result(attemptId), [attemptId]);
+  const { data, setData, error, loading, reload } = useLoad(() => attemptsApi.result(attemptId), [attemptId]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useDocumentTitle(data ? `Kết quả: ${data.title}` : "Kết quả");
   const loaded = data !== null;
@@ -24,11 +26,14 @@ export default function ResultPage() {
   useHashTarget(loaded);
 
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404 || !data) return <NotFoundPage />;
+  if (error?.status === 409) return <Navigate to="/bai-tap" replace />; // giảng viên vừa mở lại bài, vào danh sách để làm tiếp
+  if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
   const full = data.questions.filter((q) => q.earned !== null && Number(q.earned) === Number(q.points)).length;
   const partial = data.questions.filter((q) => q.earned !== null && Number(q.earned) > 0 && Number(q.earned) < Number(q.points)).length;
   const wrong = data.questions.filter((q) => q.earned !== null && Number(q.earned) === 0).length;
   const waiting = data.questions.filter((q) => q.earned === null).length;
+  // Bài chưa chấm xong thì chưa tính hạn, nhưng câu đã có điểm vẫn gửi phúc khảo được.
+  const appealOpen = data.appeal_until === null ? data.pending > 0 : new Date(data.appeal_until) > new Date();
 
   return (
     <div className="page page-wide">
@@ -52,7 +57,7 @@ export default function ResultPage() {
           </h1>
           <p className="page-intro">
             {data.title}. Nộp lúc {data.submitted_at ? dateTime(data.submitted_at) : ""}
-            {data.auto_submitted ? " (tự nộp khi hết giờ)" : ""}.
+            {data.auto_submitted ? " (hệ thống tự thu)" : ""}.
           </p>
           <p className="page-intro">
             {!data.details_visible
@@ -63,6 +68,11 @@ export default function ResultPage() {
                   ? "Mở từng câu bên dưới để xem đáp án và lời giải."
                   : `Quy đổi thang 10: ${points(data.score10)}.`}
           </p>
+          {data.appeal_until && full < data.questions.length && (
+            <p className="page-intro">
+              {appealOpen ? `Nếu thấy câu nào chấm chưa đúng, gửi phúc khảo trước ${dateTime(data.appeal_until)}.` : `Hạn gửi phúc khảo đã hết lúc ${dateTime(data.appeal_until)}.`}
+            </p>
+          )}
           <div className="results-actions">
             <Link className="btn btn-primary" to="/bai-tap">
               Về danh sách bài
@@ -85,8 +95,9 @@ export default function ResultPage() {
                   <span className="review-badge">
                     {question.earned === null ? "Đang chấm" : `${points(question.earned)}/${points(question.points)}`}
                   </span>
-                  Câu {index + 1}. {question.content}
+                  Câu {index + 1}. <RichText text={question.content} />
                 </p>
+                <Figures images={question.images} label={`câu ${index + 1}`} />
                 {question.kind === "essay" ? (
                   <>
                     <p className="essay-text">{question.text || "Bỏ trống."}</p>
@@ -104,7 +115,9 @@ export default function ResultPage() {
                       return (
                         <li key={choice.id} className={[choice.is_correct ? "is-correct" : "", picked && !choice.is_correct ? "is-wrong" : ""].join(" ")}>
                           <span className="q-letter">{LETTERS[position]}</span>
-                          <span>{choice.content}</span>
+                          <span>
+                            <RichText text={choice.content} />
+                          </span>
                           {picked && (
                             <span className="picked-tag">
                               {choice.is_correct ? <Check className="ic ic-small" aria-hidden="true" /> : <X className="ic ic-small" aria-hidden="true" />}
@@ -119,10 +132,10 @@ export default function ResultPage() {
                 {question.explanation && (
                   <p className="review-explanation">
                     <b>{question.kind === "essay" ? "Đáp án gợi ý: " : "Lời giải: "}</b>
-                    {question.explanation}
+                    <RichText text={question.explanation} />
                   </p>
                 )}
-                {question.earned !== null && (
+                {question.earned !== null && (question.appeal || appealOpen) && (
                   <AppealRequest
                     attemptId={data.attempt_id}
                     questionId={question.id}

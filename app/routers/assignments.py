@@ -15,17 +15,20 @@ from app.database import get_db
 from app.grading import (
     details_visible,
     expire_if_needed,
+    finalize,
     is_overdue,
+    lengthen,
     new_attempt,
+    open_attempts,
     pending_count,
     score10,
     state_of,
     total_points,
 )
 from app.listing import ExamTotals, MyScore, Progress, TeacherFigures, exam_totals, student_scores, teacher_figures
-from app.models import Assignment, Attempt, ClassMember, Classroom, User, UserSession
+from app.models import Assignment, Attempt, ClassMember, Classroom, Exam, User, UserSession
 from app.realtime import hub
-from app.schemas import AssignmentIn, AssignmentOut, AssignmentStats, AssignmentUpdate, AttemptOut, RosterRow
+from app.schemas import AssignmentIn, AssignmentOut, AssignmentStats, AssignmentUpdate, AttemptOut, CloseIn, RosterRow
 from app.routers.attempts import attempt_payload
 from app.security import get_current_session, get_current_user, require_role
 from app.stats import assignment_stats
@@ -44,6 +47,7 @@ def base(assignment: Assignment, totals: ExamTotals) -> dict:
         class_name=assignment.classroom.name,
         course_name=assignment.exam.course.name,
         title=assignment.title,
+        description=assignment.exam.description,
         opens_at=assignment.opens_at,
         closes_at=assignment.closes_at,
         duration_minutes=assignment.duration_minutes,
@@ -53,6 +57,7 @@ def base(assignment: Assignment, totals: ExamTotals) -> dict:
         proctoring=assignment.proctoring,
         open_book=assignment.open_book,
         allow_review=assignment.allow_review,
+        appeal_days=assignment.appeal_days,
         question_count=totals.questions,
         total_points=totals.points,
         state=state_of(assignment),
@@ -147,6 +152,10 @@ def list_assignments(
         )
     if class_id is not None:
         query = query.where(Assignment.class_id == class_id)
+    else:
+        # Bài của lớp đã lưu trữ chỉ xem trong trang của lớp đó.
+        archived = select(Classroom.id).where(Classroom.archived_at.is_not(None))
+        query = query.where(Assignment.class_id.not_in(archived))
     query = query.options(*ASSIGNMENT_ONLY)
     assignments, total = paginate(db, query.order_by(Assignment.closes_at.desc(), Assignment.id.desc()), paging)
     if user.role == "teacher":
@@ -161,11 +170,13 @@ def create_assignment(data: AssignmentIn, user: User = Depends(teacher_only), db
     classroom = db.get(Classroom, data.class_id)
     if classroom is None or classroom.teacher_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy lớp")
+    if classroom.archived_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Lớp đã lưu trữ nên không giao bài được. Mở lại lớp trong Cài đặt lớp trước.")
     if not exam.items:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Đề chưa có câu hỏi nào.")
     check_times(data.opens_at, data.closes_at, data.duration_minutes)
     values = data.model_dump(exclude={"title"})
-    assignment = Assignment(**values, title=(data.title or exam.title).strip())
+    assignment = Assignment(**values, title=data.title or exam.title)
     db.add(assignment)
     db.flush()
     audit.record(db, user, "assignment_created", "assignment", assignment.id, exam_id=exam.id, class_id=classroom.id)
@@ -186,9 +197,13 @@ def update_assignment(
     assignment_id: Id, data: AssignmentUpdate, user: User = Depends(teacher_only), db: Session = Depends(get_db)
 ):
     assignment = owned_assignment(assignment_id, user, db)
+    values = data.model_dump(exclude_unset=True, exclude_none=True)
+    if values.get("opens_at", assignment.opens_at) > max(now(), aware(assignment.opens_at)):
+        started = db.scalar(select(func.count()).select_from(Attempt).where(Attempt.assignment_id == assignment.id))
+        if started:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Đã có sinh viên làm bài nên không dời giờ mở về sau được.")
     changes = {}
-    for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
-        value = value.strip() if field == "title" else value
+    for field, value in values.items():
         before = getattr(assignment, field)
         if before != value:
             changes[field] = [str(before), str(value)]
@@ -196,6 +211,32 @@ def update_assignment(
     check_times(assignment.opens_at, assignment.closes_at, assignment.duration_minutes)
     if changes:
         audit.record(db, user, "assignment_changed", "assignment", assignment.id, **changes)
+    if changes.keys() & {"closes_at", "duration_minutes"}:
+        lengthen(db, assignment)
+    db.commit()
+    db.refresh(assignment)
+    hub.publish(assignment.id, {"type": "assignment"})
+    return teacher_view(db, assignment)
+
+
+@router.post("/{assignment_id}/close", response_model=AssignmentOut)
+def close_now(assignment_id: Id, data: CloseIn, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
+    """Đóng bài sớm. Người đang làm được làm nốt phần giờ của mình, trừ khi giảng viên chọn thu bài ngay."""
+    assignment = owned_assignment(assignment_id, user, db)
+    state = state_of(assignment)
+    working = open_attempts(db, assignment)
+    if state == "upcoming" or (state == "closed" and not (data.collect and working)):
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Bài chưa tới giờ mở." if state == "upcoming" else "Bài đã đóng rồi.")
+    if state == "open":
+        assignment.closes_at = now()
+    if data.collect:
+        for attempt in working:
+            attempt.deadline_at = min(aware(attempt.deadline_at), now())
+            finalize(db, attempt, automatic=True)
+    audit.record(
+        db, user, "assignment_closed", "assignment", assignment.id, collected=len(working) if data.collect else 0, working=len(working)
+    )
     db.commit()
     db.refresh(assignment)
     hub.publish(assignment.id, {"type": "assignment"})
@@ -208,7 +249,7 @@ def delete_assignment(assignment_id: Id, user: User = Depends(teacher_only), db:
     started = db.scalar(select(func.count()).select_from(Attempt).where(Attempt.assignment_id == assignment.id))
     if started:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Đã có sinh viên làm bài nên không xoá được. Bạn có thể đóng bài ngay."
+            status.HTTP_409_CONFLICT, "Đã có sinh viên làm bài nên không xoá được. Bạn có thể đóng bài sớm."
         )
     audit.record(db, user, "assignment_deleted", "assignment", assignment.id, title=assignment.title)
     db.delete(assignment)
@@ -236,6 +277,8 @@ def start_attempt(
         raise HTTPException(status.HTTP_409_CONFLICT, "Bài chưa tới giờ mở.")
     if state == "closed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Bài đã đóng.")
+    # Giữ đề đứng yên trong lúc chốt thứ tự câu; nhiều sinh viên vẫn bắt đầu cùng lúc được.
+    db.execute(select(Exam.id).where(Exam.id == assignment.exam_id).with_for_update(read=True))
     attempt = new_attempt(assignment, user.id)
     attempt.session_id = session.id
     db.add(attempt)
@@ -282,7 +325,9 @@ def roster(db: Session, assignment: Assignment) -> list[RosterRow]:
                     status="not_started",
                     attempt_id=None,
                     started_at=None,
+                    deadline_at=None,
                     submitted_at=None,
+                    extra_minutes=0,
                     answered=0,
                     total=question_total,
                     score=None,
@@ -303,7 +348,9 @@ def roster(db: Session, assignment: Assignment) -> list[RosterRow]:
                 status="submitted" if attempt.submitted_at else "in_progress",
                 attempt_id=attempt.id,
                 started_at=attempt.started_at,
+                deadline_at=attempt.deadline_at,
                 submitted_at=attempt.submitted_at,
+                extra_minutes=attempt.extra_minutes,
                 answered=answered,
                 total=question_total,
                 score=attempt.score,

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { errorText } from "../api";
 import { classesApi } from "../classes";
 import {
+  APPEAL_DAYS,
   assignmentsApi,
   fromLocalInput,
   SHOW_RESULT_LABEL,
@@ -14,6 +15,7 @@ import {
 import { useLoad } from "../useLoad";
 import Button from "./Button";
 import PageLoading from "./PageLoading";
+import { InlineProblem } from "./PageProblem";
 
 function nextQuarterHour(): Date {
   const date = new Date();
@@ -33,7 +35,7 @@ export default function AssignDialog({
   onCancel: () => void;
 }) {
   const id = useId();
-  const { data: classes, loading } = useLoad(() => classesApi.list());
+  const { data: classes, error: classesError, loading, reload } = useLoad(() => classesApi.list());
   const start = nextQuarterHour();
   const [values, setValues] = useState({
     class_id: "",
@@ -47,12 +49,14 @@ export default function AssignDialog({
     proctoring: false,
     open_book: false,
     allow_review: true,
+    appeal_days: "7",
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   if (loading && !classes) return <PageLoading inline />;
-  const sorted = [...(classes ?? [])].sort(
+  if (classesError && !classes) return <InlineProblem error={classesError} onRetry={() => void reload()} />;
+  const sorted = (classes ?? []).filter((item) => !item.archived).sort(
     (a, b) => Number(b.course_id === exam.course_id) - Number(a.course_id === exam.course_id),
   );
   if (sorted.length === 0) {
@@ -94,6 +98,7 @@ export default function AssignDialog({
         proctoring: values.proctoring,
         open_book: values.open_book,
         allow_review: values.allow_review,
+        appeal_days: Number(values.appeal_days),
       });
       onDone(created);
     } catch (caught) {
@@ -180,6 +185,16 @@ export default function AssignDialog({
           </select>
         </label>
       </div>
+      <label className="filter">
+        <span>Nhận phúc khảo</span>
+        <select value={values.appeal_days} onChange={(event) => setValues({ ...values, appeal_days: event.target.value })}>
+          {APPEAL_DAYS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.value ? `${option.label} sau khi có điểm` : option.label}
+            </option>
+          ))}
+        </select>
+      </label>
       {Number.isFinite(window_) && window_ > 0 && window_ < Number(values.duration_minutes) && (
         <p className="filter-hint">
           Khung giờ mở ngắn hơn thời lượng làm bài. Sinh viên bắt đầu muộn chỉ được làm đến giờ đóng.
@@ -190,7 +205,7 @@ export default function AssignDialog({
         {(
           [
             ["shuffle_questions", "Xáo thứ tự câu hỏi cho mỗi sinh viên"],
-            ["shuffle_choices", "Xáo thứ tự đáp án trắc nghiệm"],
+            ["shuffle_choices", "Xáo thứ tự phương án (câu có “Cả A và B” hay “Tất cả đều đúng” giữ nguyên)"],
             ["proctoring", "Giám sát bằng camera và ghi lại khi rời trang"],
             ["open_book", "Cho phép dùng tài liệu giấy (không cảnh báo khi thấy sách vở)"],
             ["allow_review", "Cho sinh viên ôn lại đề sau khi bài đóng"],

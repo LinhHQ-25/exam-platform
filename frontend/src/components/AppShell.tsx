@@ -10,6 +10,7 @@ import {
   LogOut,
   NotebookPen,
   Plus,
+  Timer,
   UserRound,
   Users,
 } from "lucide-react";
@@ -18,9 +19,9 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { givenName, ROLE_LABEL, type User } from "../api";
 import { useAuth } from "../auth";
-import { classesApi } from "../classes";
+import { CLASSES_CHANGED, classesApi } from "../classes";
 import { useLoad } from "../useLoad";
-import { NAV } from "../workspace";
+import { HOME, NAV } from "../workspace";
 import Modal from "./Modal";
 import NoticeBell from "./NoticeBell";
 import PageLoading from "./PageLoading";
@@ -69,11 +70,18 @@ function CreateActions({ isTeacher, onPick }: { isTeacher: boolean; onPick: () =
           <small>Chọn từ ngân hàng hoặc rút theo ma trận</small>
         </span>
       </Link>
+      <Link to="/kiem-tra-nhanh/moi" className="menu-item" onClick={onPick}>
+        <Timer className="ic" aria-hidden="true" />
+        <span>
+          Kiểm tra nhanh
+          <small>Dán đề, gửi mã, người làm không cần tài khoản</small>
+        </span>
+      </Link>
       <Link to="/hoc-phan" className="menu-item" onClick={onPick}>
         <BookOpenCheck className="ic" aria-hidden="true" />
         <span>
           Thêm câu hỏi
-          <small>Nhập thủ công, từ Excel hoặc soạn nháp bằng AI</small>
+          <small>Gõ từng câu, lấy từ Word, Excel hoặc nhờ AI soạn nháp</small>
         </span>
       </Link>
       <Link to="/lop-hoc?tao=1" className="menu-item" onClick={onPick}>
@@ -99,13 +107,24 @@ export default function AppShell() {
   const location = useLocation();
   const [sheet, setSheet] = useState<"create" | "me" | null>(null);
 
-  const classes = useLoad(() => classesApi.list(), [user?.id]);
+  const inSchool = user?.role === "teacher" || user?.role === "student";
+  const classes = useLoad(() => (inSchool ? classesApi.list() : Promise.resolve([])), [user?.id, inSchool]);
+  const reloadClasses = classes.reload;
+  useEffect(() => {
+    const again = () => void reloadClasses();
+    window.addEventListener(CLASSES_CHANGED, again);
+    return () => window.removeEventListener(CLASSES_CHANGED, again);
+  }, [reloadClasses]);
 
   useEffect(() => setSheet(null), [location.pathname]);
 
   if (!user) return null;
+  const current = (classes.data ?? []).filter((item) => !item.archived);
   const isTeacher = user.role === "teacher";
   const groups = NAV[user.role];
+  const home = HOME[user.role];
+  // Thanh dưới trên điện thoại: hai bên nút giữa là các trang mở nhiều nhất của từng vai trò.
+  const tabs = inSchool ? ["/tong-quan", "/lop-hoc", isTeacher ? "/bai-giao" : "/bai-tap"] : groups[0].items.map((item) => item.to);
 
   const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? "tab is-active" : "tab");
 
@@ -117,7 +136,7 @@ export default function AppShell() {
 
       <aside className="app-side">
         <div className="app-brand">
-          <Wordmark to="/tong-quan" />
+          <Wordmark to={home} />
         </div>
         <nav className="app-nav" aria-label="Điều hướng chính">
           {groups.map((group) => (
@@ -131,10 +150,10 @@ export default function AppShell() {
               ))}
             </div>
           ))}
-          {(classes.data ?? []).length > 0 && (
+          {current.length > 0 && (
             <div className="app-nav-group">
               <p className="app-nav-title">Lớp học phần</p>
-              {(classes.data ?? []).slice(0, 6).map((item) => (
+              {current.slice(0, 6).map((item) => (
                 <NavLink key={item.id} to={`/lop-hoc/${item.id}`} className="app-nav-link app-nav-class">
                   <span className="nav-dot" aria-hidden="true" />
                   <span className="app-nav-label">{item.name}</span>
@@ -158,12 +177,12 @@ export default function AppShell() {
       <div className="app-main">
         <header className="app-top">
           <div className="app-brand-compact">
-            <Wordmark to="/tong-quan" />
+            <Wordmark to={home} />
           </div>
           <QuickFind role={user.role} />
           <div className="app-top-actions">
             <div className="app-create">
-              <Popover
+              {inSchool && <Popover
                 label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}
                 buttonClassName="btn btn-primary btn-small"
                 button={
@@ -174,7 +193,7 @@ export default function AppShell() {
                 }
               >
                 {(close) => <CreateActions isTeacher={isTeacher} onPick={close} />}
-              </Popover>
+              </Popover>}
             </div>
             <NoticeBell userId={user.id} />
             <div className="app-user">
@@ -206,7 +225,7 @@ export default function AppShell() {
                     </Link>
                     <Link to="/" className="menu-item" onClick={close}>
                       <Globe className="ic" aria-hidden="true" />
-                      <span>Trang chủ công khai</span>
+                      <span>Trang giới thiệu</span>
                     </Link>
                     <button type="button" className="menu-item" onClick={() => void logout()}>
                       <LogOut className="ic" aria-hidden="true" />
@@ -226,24 +245,42 @@ export default function AppShell() {
         </main>
       </div>
 
-      <nav className="tabbar" aria-label="Điều hướng nhanh">
-        <NavLink to="/tong-quan" className={tabClass}>
-          <House className="ic" aria-hidden="true" />
-          Trang chủ
-        </NavLink>
-        <NavLink to="/lop-hoc" className={tabClass}>
-          <Users className="ic" aria-hidden="true" />
-          Lớp học
-        </NavLink>
-        <button type="button" className="tab tab-create" onClick={() => setSheet("create")} aria-label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}>
+      <nav className={inSchool ? "tabbar" : user.role === "tutor" ? "tabbar tabbar-3" : "tabbar tabbar-4"} aria-label="Điều hướng nhanh">
+        {inSchool ? (
+          <>
+            <NavLink to="/tong-quan" className={tabClass}>
+              <House className="ic" aria-hidden="true" />
+              Tổng quan
+            </NavLink>
+            <NavLink to="/lop-hoc" className={tabClass}>
+              <Users className="ic" aria-hidden="true" />
+              Lớp học
+            </NavLink>
+          </>
+        ) : (
+          groups[0].items.map((item) => (
+            <NavLink key={item.to} to={item.to} className={tabClass}>
+              <item.icon className="ic" aria-hidden="true" />
+              {item.short ?? item.label}
+            </NavLink>
+          ))
+        )}
+        {user.role === "tutor" && (
+          <Link className="tab tab-create" to="/kiem-tra-nhanh/moi" aria-label="Tạo bài kiểm tra">
+            <span className="tab-fab" aria-hidden="true">
+              <Plus className="ic" />
+            </span>
+          </Link>
+        )}
+        {inSchool && <button type="button" className="tab tab-create" onClick={() => setSheet("create")} aria-label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}>
           <span className="tab-fab" aria-hidden="true">
             <Plus className="ic" />
           </span>
-        </button>
-        <NavLink to={isTeacher ? "/bai-giao" : "/bai-tap"} className={tabClass}>
+        </button>}
+        {inSchool && <NavLink to={isTeacher ? "/bai-giao" : "/bai-tap"} className={tabClass}>
           <ClipboardList className="ic" aria-hidden="true" />
-          {isTeacher ? "Bài giao" : "Bài tập"}
-        </NavLink>
+          Bài giao
+        </NavLink>}
         <button type="button" className={sheet === "me" ? "tab is-active" : "tab"} onClick={() => setSheet("me")}>
           <UserRound className="ic" aria-hidden="true" />
           Tôi
@@ -258,7 +295,7 @@ export default function AppShell() {
         <div className="menu">
           {groups
             .flatMap((group) => group.items)
-            .filter((item) => !["/tong-quan", "/lop-hoc", "/bai-giao", "/bai-tap"].includes(item.to))
+            .filter((item) => !tabs.includes(item.to))
             .map((item) => (
               <Link key={item.to} to={item.to} className="menu-item">
                 <item.icon className="ic" aria-hidden="true" />

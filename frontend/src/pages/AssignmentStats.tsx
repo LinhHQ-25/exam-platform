@@ -25,7 +25,10 @@ import {
 } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import RichText from "../components/RichText";
+import Figures from "../components/Figures";
+import { hasMath } from "../richText";
+import PageProblem from "../components/PageProblem";
 
 type Order = "exam" | "hard" | "flagged";
 
@@ -115,14 +118,19 @@ function QuestionRow({ question, submitted, onEdit }: { question: QuestionStat; 
           <ChevronDown className="ic item-stat-arrow" aria-hidden="true" />
         </summary>
         <div className="item-stat-body">
-          {question.content.length > 150 && <p className="q-content">{question.content}</p>}
+          {(question.content.length > 150 || hasMath(question.content)) && (
+            <p className="q-content">
+              <RichText text={question.content} />
+            </p>
+          )}
+          <Figures images={question.images} label={`câu ${question.position}`} />
           {question.choices.length > 0 ? (
             <ol className="choice-bars">
               {question.choices.map((choice, index) => (
                 <li key={choice.id} className={choice.is_correct ? "is-correct" : undefined}>
                   <span className="q-letter">{LETTERS[index]}</span>
                   <span className="choice-bars-text">
-                    {choice.content}
+                    <RichText text={choice.content} />
                     {choice.is_correct && (
                       <span className="choice-bars-key">
                         <Check className="ic ic-small" aria-hidden="true" /> Đáp án
@@ -162,7 +170,7 @@ function QuestionRow({ question, submitted, onEdit }: { question: QuestionStat; 
 export default function AssignmentStatsPage() {
   const { id } = useParams();
   const assignmentId = Number(id);
-  const { data: item, error, loading } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
+  const { data: item, error, loading, reload: reloadItem } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
   const { data: stats, error: statsError, reload } = useLoad(() => assignmentsApi.stats(assignmentId), [assignmentId]);
   const [order, setOrder] = useState<Order>("exam");
   const [actionError, setActionError] = useState("");
@@ -182,7 +190,7 @@ export default function AssignmentStatsPage() {
   useDocumentTitle(item ? `Phân tích: ${item.title}` : "Phân tích đề");
 
   if (loading && !item) return <PageLoading />;
-  if (error?.status === 404 || !item) return <NotFoundPage />;
+  if (error?.status === 404 || !item) return <PageProblem error={error} onRetry={() => void reloadItem()} />;
 
   const flagged = stats?.questions.filter(needsReview) ?? [];
   const questions =
@@ -361,7 +369,7 @@ export default function AssignmentStatsPage() {
         </>
       )}
 
-      <Modal open={editing !== null} wide title="Sửa câu hỏi" onClose={() => setEditing(null)}>
+      <Modal open={editing !== null} wide title="Sửa câu hỏi" sticky onClose={() => setEditing(null)}>
         {editing && (
           <>
             <p className="alert editor-note">

@@ -64,7 +64,7 @@ def list_courses(user: User = Depends(teacher_only), db: Session = Depends(get_d
 
 @router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
 def create_course(data: CourseCreate, user: User = Depends(teacher_only), db: Session = Depends(get_db)):
-    course = Course(teacher_id=user.id, name=data.name.strip(), code=data.code.strip().upper())
+    course = Course(teacher_id=user.id, name=data.name, code=data.code.upper())
     db.add(course)
     save(db, course)
     return to_response(db, course)
@@ -81,9 +81,9 @@ def update_course(
 ):
     course = owned_course(course_id, user, db)
     if data.name is not None:
-        course.name = data.name.strip()
+        course.name = data.name
     if data.code is not None:
-        course.code = data.code.strip().upper()
+        course.code = data.code.upper()
     save(db, course)
     return to_response(db, course)
 

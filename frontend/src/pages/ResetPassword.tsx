@@ -33,7 +33,7 @@ export default function ResetPasswordPage() {
     if (next.password || next.again) return;
     setBusy(true);
     try {
-      await api("/auth/reset-password", { json: { token, new_password: password } });
+      await api("/auth/reset-by-link", { json: { token, new_password: password } });
       setDone(true);
     } catch (caught) {
       const field = caught instanceof ApiError ? caught.fields.new_password : undefined;
@@ -52,10 +52,10 @@ export default function ResetPasswordPage() {
           <p className="page-intro">
             {done
               ? "Mọi thiết bị đang đăng nhập đã được đăng xuất. Hãy đăng nhập lại bằng mật khẩu mới."
-              : "Hãy mở lại đường dẫn trong thư, hoặc yêu cầu gửi thư mới."}
+              : "Hãy mở lại đúng đường dẫn quản trị viên đưa cho bạn."}
           </p>
           <Link className="btn btn-primary btn-block" to={done ? "/dang-nhap" : "/quen-mat-khau"}>
-            {done ? "Đăng nhập" : "Yêu cầu đường dẫn mới"}
+            {done ? "Đăng nhập" : "Về trang quên mật khẩu"}
           </Link>
         </div>
       ) : (
@@ -64,14 +64,14 @@ export default function ResetPasswordPage() {
           <p className="page-intro">Sau khi đổi, các thiết bị khác đang đăng nhập sẽ bị đăng xuất.</p>
           {problem && (
             <div className="alert alert-danger" role="alert">
-              {problem} <Link to="/quen-mat-khau">Yêu cầu đường dẫn mới</Link>
+              {problem}
             </div>
           )}
           <PasswordField
             label="Mật khẩu mới"
             name="new-password"
             autoComplete="new-password"
-            hint="Ít nhất 8 ký tự. Một cụm vài từ dễ nhớ an toàn hơn một từ ngắn có ký tự lạ."
+            hint="Ít nhất 8 ký tự."
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             error={errors.password}

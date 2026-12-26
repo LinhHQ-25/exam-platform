@@ -12,7 +12,7 @@ import type { ObjectClass, Seen } from "../objectRules";
 import { openCamera } from "../proctor";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import NotFoundPage from "./NotFound";
+import PageProblem from "../components/PageProblem";
 
 const SEEN_LABEL: Record<ObjectClass, string> = { person: "Người", phone: "Điện thoại", book: "Sách vở" };
 
@@ -113,14 +113,14 @@ export default function AssignmentIntroPage() {
   const { id } = useParams();
   const assignmentId = Number(id);
   const navigate = useNavigate();
-  const { data, error, loading } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
+  const { data, error, loading, reload } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
   const [cameraChecked, setCameraChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   useDocumentTitle(data?.title ?? "Bài được giao");
 
   if (loading && !data) return <PageLoading />;
-  if (error?.status === 404 || !data) return <NotFoundPage />;
+  if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
   const badge = stateBadge(data);
 
   async function start() {
@@ -139,7 +139,8 @@ export default function AssignmentIntroPage() {
     }
   }
 
-  const canStart = data.state === "open" && (data.my_status === "not_started" || data.my_status === "in_progress");
+  // Đang làm dở mà giảng viên đóng bài sớm, hoặc bài được mở lại, thì vẫn vào làm tiếp được.
+  const canStart = data.my_status === "in_progress" || (data.state === "open" && data.my_status === "not_started");
 
   return (
     <div className="page page-wide">
@@ -160,6 +161,15 @@ export default function AssignmentIntroPage() {
       <div className="intro-layout">
       <div className="intro-main">
 
+      {data.description && (
+        <section className="settings-block intro-note" aria-labelledby="loi-dan">
+          <h2 id="loi-dan" className="block-title">
+            Lời dặn của giảng viên
+          </h2>
+          <p>{data.description}</p>
+        </section>
+      )}
+
       <section className="settings-block intro-rules" aria-labelledby="luu-y">
         <h2 id="luu-y" className="block-title">
           Trước khi bắt đầu
@@ -170,6 +180,9 @@ export default function AssignmentIntroPage() {
           <li>Khi hết giờ, bài được tự động nộp với các câu đã lưu.</li>
           <li>Câu nhiều đáp án chỉ được tính điểm khi chọn đúng và đủ tất cả đáp án.</li>
           <li>Xem điểm và đáp án: {SHOW_RESULT_LABEL[data.show_result].toLowerCase()}.</li>
+          {data.show_result !== "never" && (
+            <li>{data.appeal_days ? `Phúc khảo được nhận trong ${data.appeal_days} ngày kể từ khi có điểm.` : "Bài này không nhận phúc khảo."}</li>
+          )}
         </ul>
       </section>
 

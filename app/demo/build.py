@@ -12,7 +12,7 @@ from random import Random
 from sqlalchemy import delete, insert, or_, select
 from sqlalchemy.orm import Session
 
-from app.demo import bank_a, bank_b, behavior, people
+from app.demo import bank_a, bank_b, behavior, outside, people
 from app.demo.generated import generate
 from app.models import (
     Answer,
@@ -89,7 +89,8 @@ def exists(db: Session) -> bool:
 
 def remove(db: Session) -> int:
     """Xoá đúng những gì bộ dữ liệu mẫu đã tạo, nhận ra bằng tên miền email."""
-    demo_users = select(User.id).where(or_(User.email.like(f"%@{TEACHER_DOMAIN}"), User.email.like(f"%@{STUDENT_DOMAIN}")))
+    domains = (TEACHER_DOMAIN, STUDENT_DOMAIN, outside.DOMAIN)
+    demo_users = select(User.id).where(or_(*(User.email.like(f"%@{domain}") for domain in domains)))
     classes = select(Classroom.id).where(Classroom.teacher_id.in_(demo_users))
     db.execute(delete(Assignment).where(Assignment.class_id.in_(classes)))
     db.execute(delete(Exam).where(Exam.teacher_id.in_(demo_users)))
@@ -105,6 +106,7 @@ def remove(db: Session) -> int:
 class Builder:
     def __init__(self, db: Session, seed: int, password: str, scale: float = 1.0) -> None:
         self.db = db
+        self.seed = seed
         self.rng = Random(seed)
         self.scale = scale
         self.now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -508,10 +510,16 @@ class Builder:
                 for row in answers
                 if row["choice_ids"] or row["text"].strip()
             ]
+        scored = submitted
+        if submitted and any(row["text"].strip() for row in answers):
+            waiting = any(row["grade_status"] == "needs_review" for row in answers)
+            scored = None if waiting else min(submitted + timedelta(hours=rng.uniform(3, 48)), self.now)
         attempt = Attempt(
             assignment_id=assignment.id, student_id=user.id, started_at=started, deadline_at=deadline, submitted_at=submitted,
             auto_submitted=automatic, question_order=order, choice_order=shuffled,
             score=sum((row["points"] for row in answers if row["points"] is not None), Decimal(0)) if submitted else None,
+            # Câu tự luận được chấm trong khoảng hai ngày sau khi nộp; trắc nghiệm có điểm ngay.
+            scored_at=scored,
         )  # fmt: skip
         return attempt, answers, sorted(events, key=lambda item: item["at"])
 
@@ -620,6 +628,7 @@ class Builder:
         self.add_assignments()
         if self.audit:
             self.db.execute(insert(AuditLog), self.audit)
+        extra = outside.add_outside(self.db, self.now, self.password_hash, self.seed)
         self.db.commit()
         self.made.counts = {
             "giảng viên": len(people.TEACHERS),
@@ -629,6 +638,7 @@ class Builder:
             "đề thi": len(self.exams),
             "lớp học phần": len(self.classes),
             **self.made.counts,
+            **extra,
         }
         return self.made
 

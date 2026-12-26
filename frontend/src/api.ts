@@ -8,6 +8,8 @@ export type DeviceSession = SessionOut;
 export const ROLE_LABEL: Record<Role, string> = {
   teacher: "Giảng viên",
   student: "Sinh viên",
+  tutor: "Gia sư",
+  admin: "Quản trị viên",
 };
 
 /** Lỗi từ API. Máy chủ luôn trả cùng một dạng (RFC 9457), nên chỉ cần đọc ở một chỗ này. */
@@ -17,6 +19,8 @@ export class ApiError extends Error {
   fields: Record<string, string>;
   /** Danh sách chỗ sai đúng thứ tự máy chủ gửi, dùng khi nhập từ tệp. */
   errors: { field: string; message: string }[];
+  /** Mã cố định của loại lỗi, dùng khi giao diện phải rẽ sang bước khác. */
+  code: string;
   /** Mã để tra trong nhật ký máy chủ. */
   requestId: string;
 
@@ -24,6 +28,7 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
     this.errors = problem?.errors ?? [];
+    this.code = problem?.code ?? "";
     this.requestId = problem?.request_id ?? "";
     this.fields = {};
     for (const { field, message: text } of this.errors) {
@@ -113,6 +118,10 @@ export async function all<T>(path: string): Promise<T[]> {
 
 export const STUDENT_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.-]{3,19}$/;
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Chủ tài khoản đã đóng tài khoản: email thật không còn, chỉ còn tên trong sổ điểm. */
+export const closedAccount = (email: string | null | undefined) => Boolean(email?.endsWith("@khong-dung.invalid"));
+export const shownEmail = (email: string | null | undefined) => (closedAccount(email) ? "Đã đóng tài khoản" : (email ?? ""));
 
 export function givenName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);

@@ -4,7 +4,7 @@ Mọi đường dẫn bắt đầu bằng `/api` và theo cùng một bộ quy �
 
 ## Dữ liệu vào
 
-- JSON, tên trường `chữ_thường_gạch_dưới`. Tệp gửi bằng `multipart/form-data`. Riêng đăng nhập nhận biểu mẫu theo OAuth 2.0.
+- JSON, tên trường `chữ_thường_gạch_dưới`. Tệp gửi bằng `multipart/form-data`. Đường dẫn `/api/join/{code}` không cần đăng nhập mà dùng vé trong cookie của từng phòng. Riêng đăng nhập nhận biểu mẫu theo OAuth 2.0.
 - Trường không có trong mô tả thì bị từ chối, không lặng lẽ bỏ qua.
 - Mã số từ 1 đến 2.147.483.647. Văn bản có giới hạn độ dài và không chứa ký tự NUL. JSON tối đa 1 MB, tệp tối đa 20 MB.
 - Thời gian theo ISO 8601 có múi giờ, máy chủ luôn trả về UTC.
@@ -41,14 +41,33 @@ Theo RFC 9457, `Content-Type: application/problem+json`:
 
 | Mã | `code` | Khi nào |
 | --- | --- | --- |
+| 400 | `wrong_code` | Mã trong thư sai hoặc hết hạn |
 | 401 | `unauthenticated` | Chưa đăng nhập hoặc phiên hết hạn |
+| 401 | `second_factor_required`, `second_factor_wrong` | Đăng nhập thiếu hoặc sai mã xác thực hai lớp (trường `otp`) |
 | 403 | `forbidden` | Đúng người nhưng sai vai trò, hoặc yêu cầu đến từ trang khác |
+| 403 | `email_unverified` | Đúng mật khẩu nhưng chưa nhập mã đăng ký |
 | 404 | `not_found` | Không có, hoặc có nhưng không phải của bạn |
 | 409 | `conflict` | Trạng thái hiện tại không cho phép, ví dụ bài đã nộp |
+| 409 | `registration_replaced` | Có người đăng ký lại bằng email này trong lúc chờ mã |
 | 413 | `too_large` | Nội dung quá lớn |
 | 422 | `invalid_input` | Dữ liệu sai, `errors` chỉ ra từng chỗ |
 | 429 | `too_many_requests` | Gọi quá nhanh, chờ theo `Retry-After` |
 | 503 | `overloaded` | Máy chủ đang bận, chờ theo `Retry-After` rồi gửi lại |
+
+## Đăng ký và quên mật khẩu
+
+```
+POST /api/auth/register         → {..., "needs_code": true}   khi máy chủ có gửi thư
+POST /api/auth/verify-email     {email, code, password}
+POST /api/auth/resend-code      {email}
+
+POST /api/auth/forgot-password  {email}                       luôn trả 204
+POST /api/auth/reset-password   {email, code, new_password}
+```
+
+## Công thức và hình trong câu hỏi
+
+Phần chữ của câu hỏi, phương án, lời giải và barem nhận công thức LaTeX giữa hai dấu `$`, ví dụ `$x^2 - 5x + 6 = 0$`. Dấu `$` đứng một mình vẫn hiện như chữ thường. Hình tải lên trước ở `POST /api/pictures`, rồi gửi mã hình trong trường `images` của câu hỏi, nhiều nhất 6 hình mỗi câu.
 
 ## Đồng bộ với giao diện
 

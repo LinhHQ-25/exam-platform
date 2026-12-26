@@ -16,8 +16,10 @@
     "@fontsource-variable/lexend": "^6.0.0",
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.5.0",
+    "katex": "^0.19.2",
     "lucide-react": "^1.96.0",
     "onnxruntime-web": "^1.31.1",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

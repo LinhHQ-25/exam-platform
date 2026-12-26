@@ -33,15 +33,18 @@ export default function About() {
           <summary>
             Ai có thể sử dụng? <Plus className="ic" aria-hidden="true" />
           </summary>
-          <p>Giảng viên và sinh viên các lớp học phần bậc đại học, ở mọi ngành học có bài kiểm tra trắc nghiệm hoặc tự luận.</p>
+          <p>
+            Giảng viên và sinh viên các lớp học phần bậc đại học, ở mọi ngành học có bài kiểm tra trắc nghiệm hoặc tự luận. Gia sư và lớp học
+            ngoài trường dùng phần Kiểm tra nhanh, không cần lập học phần.
+          </p>
         </details>
         <details name="thong-tin">
           <summary>
             Bắt đầu như thế nào? <Plus className="ic" aria-hidden="true" />
           </summary>
           <p>
-            Sinh viên <Link to="/dang-ky">đăng ký tài khoản</Link> rồi nhập mã lớp do giảng viên gửi. Giảng viên đăng ký bằng mã do khoa hoặc
-            quản trị viên cấp.
+            Sinh viên <Link to="/dang-ky">đăng ký tài khoản</Link> rồi nhập mã lớp do giảng viên gửi. Giảng viên đăng ký bằng mã của khoa, hoặc gửi
+            minh chứng để quản trị viên duyệt. Người làm kiểm tra nhanh chỉ cần <Link to="/vao-thi">mã phòng</Link>, không phải đăng ký.
           </p>
         </details>
         <details name="thong-tin">

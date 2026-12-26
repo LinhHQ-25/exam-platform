@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /$
+Allow: /thi-thu
+Allow: /quyen-rieng-tu
+Allow: /dieu-khoan
+Disallow: /

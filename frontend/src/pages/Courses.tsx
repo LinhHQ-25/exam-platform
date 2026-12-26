@@ -192,7 +192,7 @@ export default function CoursesPage() {
         </aside>
       </div>
 
-      <Modal open={creating} title="Tạo học phần" onClose={close}>
+      <Modal open={creating} title="Tạo học phần" sticky onClose={close}>
         <CourseForm
           initial={{ name: "", code: "" }}
           submitLabel="Tạo học phần"
