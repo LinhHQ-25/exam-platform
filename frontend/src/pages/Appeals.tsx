@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { appealOutcome } from "../components/AppealBox";
 import EmptyState from "../components/EmptyState";
 import PageLoading from "../components/PageLoading";
-import { appealsApi, plainText, points, shortDateTime, type Appeal } from "../lms";
+import { appealsApi, plainText, type Appeal } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 
@@ -89,22 +89,14 @@ export default function AppealsPage() {
                     className={`appeal-row is-${item.status}`}
                   >
                     <span className="appeal-row-main">
-                      <b>{isTeacher ? item.student_name : item.assignment_title}</b>
-                      <span className="appeal-row-reason">{plainText(item.reason, 160)}</span>
-                      <span className="appeal-row-meta">
-                        Câu {item.position}: {plainText(item.question_content, 80)}
-                      </span>
+                      <b>
+                        {isTeacher ? item.student_name : item.assignment_title}, câu {item.position}
+                      </b>
+                      <span className="appeal-row-reason">{plainText(item.reason, 120)}</span>
                     </span>
                     <span className="appeal-row-side">
-                      <span className={`status-pill status-${item.status === "open" ? "warn" : "open"}`}>
-                        {item.status === "open" ? "Chưa trả lời" : "Đã trả lời"}
-                      </span>
-                      <span className="appeal-row-points">
-                        {item.status === "open" ? `Đang có ${points(item.old_points)}/${points(item.max_points)} điểm` : appealOutcome(item)}
-                      </span>
-                      <span className="appeal-row-meta">
-                        {isTeacher ? `${item.class_name}, ${item.assignment_title}` : item.class_name}, gửi {shortDateTime(item.created_at)}
-                      </span>
+                      <b className={item.status === "open" ? "work-flag" : undefined}>{item.status === "open" ? "Chưa trả lời" : appealOutcome(item)}</b>
+                      <span className="appeal-row-meta">{isTeacher ? `${item.assignment_title}, ${item.class_name}` : item.class_name}</span>
                     </span>
                   </Link>
                 </li>

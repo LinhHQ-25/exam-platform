@@ -9,7 +9,7 @@ import Confirm from "../components/Confirm";
 import EmptyState from "../components/EmptyState";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
-import QuestionCard from "../components/QuestionCard";
+import RichText from "../components/RichText";
 import {
   coursesApi,
   DIFFICULTY_LABEL,
@@ -356,27 +356,27 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
         </div>
       )}
 
-      <div className="pane-switch" role="tablist" aria-label="Khu vực">
+      {!locked && <div className="pane-switch" role="tablist" aria-label="Khu vực">
         <button type="button" role="tab" aria-selected={pane === "exam"} onClick={() => setPane("exam")}>
           Đề ({items.length})
         </button>
         <button type="button" role="tab" aria-selected={pane === "bank"} onClick={() => setPane("bank")} disabled={locked}>
           Ngân hàng ({bank?.total ?? 0})
         </button>
-      </div>
+      </div>}
 
-      <div className="builder">
+      <div className={locked ? "builder is-locked" : "builder"}>
         <section className={pane === "exam" ? "builder-exam is-shown" : "builder-exam"} aria-label="Câu hỏi trong đề">
-          <div className="builder-toolbar">
-            <button type="button" className="btn btn-secondary btn-small" disabled={locked} onClick={() => setDialog("matrix")}>
+          {!locked && <div className="builder-toolbar">
+            <button type="button" className="btn btn-secondary" onClick={() => setDialog("matrix")}>
               <Shuffle className="ic" aria-hidden="true" /> Rút câu theo ma trận
             </button>
-            <button type="button" className="btn btn-quiet btn-small" disabled={locked || items.length === 0} onClick={() => spread(10)}>
+            <button type="button" className="btn btn-quiet" disabled={items.length === 0} onClick={() => spread(10)}>
               Chia đều 10 điểm
             </button>
-          </div>
+          </div>}
           <label className="filter">
-            <span>Mô tả cho sinh viên (không bắt buộc)</span>
+            <span>Lời dặn cho sinh viên (không bắt buộc)</span>
             <textarea
               className="input textarea"
               rows={2}
@@ -397,25 +397,25 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
             <ol className="exam-items">
               {items.map((item, index) => (
                 <li key={item.question.id}>
-                  <QuestionCard
-                    question={item.question}
-                    number={index + 1}
-                    compact
-                    actions={
-                      <>
-                        <label className="points-input">
-                          <span>Điểm</span>
-                          <input
-                            className="input input-small"
-                            inputMode="decimal"
-                            value={item.points}
-                            disabled={locked}
-                            aria-label={`Điểm câu ${index + 1}`}
-                            onChange={(event) =>
-                              change(items.map((row, i) => (i === index ? { ...row, points: event.target.value } : row)))
-                            }
-                          />
-                        </label>
+                  <div className="exam-item">
+                    <b className="exam-item-number">{index + 1}</b>
+                    <span className="exam-item-text">
+                      <RichText text={item.question.content} />
+                      <small>{KIND_LABEL[item.question.kind]}</small>
+                    </span>
+                    <label className="points-input">
+                      <input
+                        className="input"
+                        inputMode="decimal"
+                        value={item.points}
+                        disabled={locked}
+                        aria-label={`Điểm câu ${index + 1}`}
+                        onChange={(event) => change(items.map((row, i) => (i === index ? { ...row, points: event.target.value } : row)))}
+                      />
+                      <span>điểm</span>
+                    </label>
+                    {!locked && (
+                      <span className="exam-item-tools">
                         <button type="button" className="icon-button" aria-label={`Đưa câu ${index + 1} lên`} disabled={locked || index === 0} onClick={() => move(index, -1)}>
                           <ArrowUp className="ic" aria-hidden="true" />
                         </button>
@@ -437,16 +437,16 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
                         >
                           <X className="ic" aria-hidden="true" />
                         </button>
-                      </>
-                    }
-                  />
+                      </span>
+                    )}
+                  </div>
                 </li>
               ))}
             </ol>
           )}
         </section>
 
-        <section className={pane === "bank" ? "builder-bank is-shown" : "builder-bank"} aria-label="Ngân hàng câu hỏi">
+        {!locked && <section className={pane === "bank" ? "builder-bank is-shown" : "builder-bank"} aria-label="Ngân hàng câu hỏi">
           <div className="builder-bank-filters">
             <input
               type="search"
@@ -496,26 +496,23 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
                 const inExam = chosen.has(question.id);
                 return (
                   <li key={question.id}>
-                    <QuestionCard
-                      question={question}
-                      compact
-                      actions={
-                        <button
-                          type="button"
-                          className={inExam ? "btn btn-quiet btn-small" : "btn btn-secondary btn-small"}
-                          disabled={inExam || locked}
-                          onClick={() => add(question)}
-                        >
-                          {inExam ? "Đã có trong đề" : "Thêm vào đề"}
-                        </button>
-                      }
-                    />
+                    <div className="exam-item">
+                      <span className="exam-item-text">
+                        <RichText text={question.content} />
+                        <small>
+                          {KIND_LABEL[question.kind]}, {DIFFICULTY_LABEL[question.difficulty].toLowerCase()}
+                        </small>
+                      </span>
+                      <button type="button" className={inExam ? "btn btn-quiet" : "btn btn-secondary"} disabled={inExam} onClick={() => add(question)}>
+                        {inExam ? "Đã thêm" : "Thêm"}
+                      </button>
+                    </div>
                   </li>
                 );
               })}
             </ul>
           )}
-        </section>
+        </section>}
       </div>
 
       <Modal open={dialog === "matrix"} wide title="Rút câu hỏi theo ma trận" sticky onClose={() => setDialog(null)}>

@@ -1,16 +1,18 @@
-import { FileSpreadsheet, FileUp, FileText, Sparkles, Trash2, Upload } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, FileSpreadsheet, FileText, FileUp, SlidersHorizontal, Sparkles, Trash2, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, download, errorText } from "../api";
 import Button from "../components/Button";
 import Confirm from "../components/Confirm";
-import { Donut } from "../components/Charts";
 import ElementTile from "../components/ElementTile";
 import EmptyState from "../components/EmptyState";
+import Figures from "../components/Figures";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
+import Popover from "../components/Popover";
 import QuestionCard from "../components/QuestionCard";
+import RichText from "../components/RichText";
 import QuestionEditor, { EMPTY_QUESTION } from "../components/QuestionEditor";
 import {
   coursesApi,
@@ -19,6 +21,7 @@ import {
   documentsApi,
   examsApi,
   KIND_LABEL,
+  LETTERS,
   points,
   questionsApi,
   savedText,
@@ -297,67 +300,54 @@ function GenerateDialog({
   );
 }
 
-function BankStats({ courseId, version }: { courseId: number; version: number }) {
-  const { data } = useLoad(() => questionsApi.figures(courseId), [courseId, version]);
-  if (!data?.total) return null;
-  const chapters = data.chapters.map((item): [string, number] => [item.chapter || "Chưa ghi chương", item.count]).sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }));
-  const maxChapter = Math.max(...chapters.map(([, count]) => count));
-  const levels = data.difficulties;
-  const kinds = (Object.keys(KIND_LABEL) as Kind[]).map((kind, index) => ({ kind, count: data.kinds[index] ?? 0 }));
-  const kindColors: Record<Kind, string> = { single: "var(--accent)", multiple: "#74bbad", essay: "#ffd877" };
+/** Một câu trong ngân hàng: thấy nội dung trước, bấm vào mới hiện phương án, đáp án và nút sửa. */
+function BankRow({ question, actions }: { question: Question; actions: ReactNode }) {
   return (
-    <aside className="bank-stats">
-      <section className="panel">
-        <h2 className="panel-title">Theo loại câu</h2>
-        <div className="kind-donut">
-          <Donut parts={kinds.map((item) => ({ value: item.count, color: kindColors[item.kind] }))} size={104} label={String(data.total)} sub="câu" />
-          <ul className="legend">
-            {kinds.map((item) => (
-              <li key={item.kind}>
-                <i style={{ background: kindColors[item.kind] }} />
-                {KIND_LABEL[item.kind]}
-                <b>{item.count}</b>
+    <details className="bank-row">
+      <summary>
+        <span className="bank-row-text">
+          <RichText text={question.content} />
+        </span>
+        <span className="bank-row-meta">
+          {KIND_LABEL[question.kind]}, {DIFFICULTY_LABEL[question.difficulty].toLowerCase()}
+          {question.chapter && `, ${question.chapter}`}
+        </span>
+        <ChevronDown className="ic work-arrow" aria-hidden="true" />
+      </summary>
+      <div className="bank-row-body">
+        <Figures images={question.images} />
+        {question.kind !== "essay" ? (
+          <ol className="q-choices">
+            {question.choices.map((choice, index) => (
+              <li key={index} className={choice.is_correct ? "is-correct" : ""}>
+                <span className="q-letter">{LETTERS[index]}</span>
+                <span>
+                  <RichText text={choice.content} />
+                </span>
+                {choice.is_correct && <span className="sr-only"> (đáp án đúng)</span>}
               </li>
             ))}
-          </ul>
+          </ol>
+        ) : (
+          question.rubric && (
+            <p>
+              <b>Barem: </b>
+              <RichText text={question.rubric} />
+            </p>
+          )
+        )}
+        {question.explanation && (
+          <p>
+            <b>Lời giải: </b>
+            <RichText text={question.explanation} />
+          </p>
+        )}
+        <div className="bank-row-foot">
+          <span>{question.used_in_exams > 0 ? `Đang dùng trong ${question.used_in_exams} đề` : "Chưa dùng trong đề nào"}</span>
+          {actions}
         </div>
-      </section>
-      <section className="panel">
-        <h2 className="panel-title">Theo độ khó</h2>
-        <div className="level-bar" aria-hidden="true">
-          {levels.map((count, index) =>
-            count ? <span key={index} className={`level-${index + 1}`} style={{ flexGrow: count }} /> : null,
-          )}
-        </div>
-        <ul className="legend legend-row">
-          {levels.map((count, index) => (
-            <li key={index}>
-              <i className={`level-${index + 1}`} />
-              {DIFFICULTY_LABEL[index + 1]}
-              <b>{count}</b>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="panel">
-        <h2 className="panel-title">Theo chương</h2>
-        <ul className="bank-bars">
-          {chapters.map(([chapter, count]) => (
-            <li key={chapter}>
-              <span className="bank-bars-row">
-                <span className="bank-bars-name" title={chapter}>
-                  {chapter}
-                </span>
-                <span className="bank-bars-track">
-                  <span style={{ width: `${(count / maxChapter) * 100}%`, background: "var(--accent)" }} />
-                </span>
-                <span className="bank-bars-value">{count}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </aside>
+      </div>
+    </details>
   );
 }
 
@@ -424,6 +414,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
   const [dialog, setDialog] = useState<"new" | "import" | "word" | "ai" | Question | null>(null);
   const [removing, setRemoving] = useState<Question | null>(null);
   const [notice, setNotice] = useState("");
+  const [filtering, setFiltering] = useState(false);
   const { data: chapters, reload: reloadChapters } = useLoad(() => coursesApi.chapters(course.id), [course.id]);
   const { data: ai } = useLoad(() => documentsApi.aiStatus());
 
@@ -463,49 +454,62 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, course.id]);
 
-  const [version, setVersion] = useState(0);
-
   function refresh(message = "") {
     setNotice(message);
-    setVersion((value) => value + 1);
     void load(0);
     void reloadChapters();
     onChanged();
   }
 
   const editing = dialog && typeof dialog === "object" ? dialog : null;
+  const picked = [filters.chapter, filters.kind, filters.difficulty, filters.archived].filter(Boolean).length;
   const hasFilter = Boolean(filters.q || filters.chapter || filters.kind || filters.difficulty);
 
   return (
     <>
-      <div className="bank-actions">
+      <div className="bank-bar" role="search">
+        <label className="bank-search">
+          <span className="sr-only">Tìm câu hỏi</span>
+          <input type="search" className="input" placeholder="Tìm câu hỏi" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        <button type="button" className="btn btn-secondary" aria-expanded={filtering} onClick={() => setFiltering(!filtering)}>
+          <SlidersHorizontal className="ic" aria-hidden="true" /> Lọc{picked > 0 && ` (${picked})`}
+        </button>
+        <Popover label="Nhập nhiều câu" buttonClassName="btn btn-secondary" button={<>Nhập nhiều câu</>}>
+          {(close) => (
+            <div className="menu">
+              {(
+                [
+                  ["word", FileUp, "Từ tệp Word", "Giữ hình, công thức và đáp án"],
+                  ["import", FileSpreadsheet, "Từ tệp Excel", "Theo tệp mẫu"],
+                  ["ai", Sparkles, "Nhờ AI soạn nháp", "Từ tài liệu của học phần"],
+                ] as const
+              ).map(([id, Icon, label, hint]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    close();
+                    setDialog(id);
+                  }}
+                >
+                  <Icon className="ic" aria-hidden="true" />
+                  <span>
+                    {label}
+                    <small>{hint}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Popover>
         <button type="button" className="btn btn-primary" onClick={() => setDialog("new")}>
           Thêm câu hỏi
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => setDialog("word")}>
-          <FileUp className="ic" aria-hidden="true" /> Nhập từ Word
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={() => setDialog("import")}>
-          <FileSpreadsheet className="ic" aria-hidden="true" /> Nhập từ Excel
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={() => setDialog("ai")}>
-          <Sparkles className="ic" aria-hidden="true" /> AI soạn nháp
-        </button>
       </div>
-
-      <div className="bank-layout">
-      <div className="bank-main">
-      <div className="bank-filters" role="search">
-        <label className="bank-search">
-          <span className="sr-only">Tìm câu hỏi</span>
-          <input
-            type="search"
-            className="input"
-            placeholder="Tìm theo nội dung hoặc chương"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+      {filtering && (
+      <div className="bank-filters">
         <label className="filter filter-inline">
           <span>Chương</span>
           <select value={filters.chapter} onChange={(event) => setFilters({ ...filters, chapter: event.target.value })}>
@@ -548,6 +552,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
           Câu đã lưu trữ
         </label>
       </div>
+      )}
 
       {notice && (
         <div className="alert alert-success alert-dismissible" role="status">
@@ -581,9 +586,8 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
         <ul className="bank-list">
           {items.map((question) => (
             <li key={question.id}>
-              <QuestionCard
+              <BankRow
                 question={question}
-                meta={question.used_in_exams > 0 && <span className="q-used">Dùng trong {question.used_in_exams} đề</span>}
                 actions={
                   question.archived ? (
                     <button
@@ -621,9 +625,6 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
           </Button>
         </div>
       )}
-      </div>
-      <BankStats courseId={course.id} version={version} />
-      </div>
 
       <Modal open={dialog === "new" || editing !== null} wide sticky title={editing ? "Sửa câu hỏi" : "Thêm câu hỏi"} onClose={() => setDialog(null)}>
         <QuestionEditor
@@ -845,9 +846,9 @@ export default function CourseDetailPage() {
   if (error?.status === 404 || !data) return <PageProblem error={error} onRetry={() => void reload()} />;
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "cau-hoi", label: `Ngân hàng câu hỏi (${data.question_count})` },
-    { id: "de-thi", label: `Đề thi (${data.exam_count})` },
-    { id: "tai-lieu", label: `Tài liệu cho AI (${data.document_count})` },
+    { id: "cau-hoi", label: "Câu hỏi" },
+    { id: "de-thi", label: "Đề thi" },
+    { id: "tai-lieu", label: "Tài liệu cho AI" },
     { id: "cai-dat", label: "Cài đặt" },
   ];
   const tab = tabs.find((item) => item.id === params.get("tab"))?.id ?? "cau-hoi";
@@ -862,11 +863,8 @@ export default function CourseDetailPage() {
       <header className="course-head">
         <ElementTile subject={{ name: data.name }} size="md" />
         <div>
-          {data.code && <p className="course-code">{data.code}</p>}
           <h1 className="page-title">{data.name}</h1>
-          <p className="page-intro">
-            {data.question_count} câu hỏi, {data.exam_count} đề, dùng cho {data.class_count} lớp học phần
-          </p>
+          {data.code && <p className="course-code">{data.code}</p>}
         </div>
       </header>
 

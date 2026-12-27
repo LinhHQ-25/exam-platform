@@ -19,26 +19,17 @@ export function currentTerm(today = new Date()): number {
   return 3;
 }
 
-/** Báo cho thanh bên tải lại danh sách lớp sau khi lớp đổi. */
-export const CLASSES_CHANGED = "classes-changed";
-
-async function changing<T>(work: Promise<T>): Promise<T> {
-  const result = await work;
-  window.dispatchEvent(new Event(CLASSES_CHANGED));
-  return result;
-}
-
 export const classesApi = {
   list: () => items<ClassSummary>("/classes"),
   get: (id: number) => api<ClassDetail>(`/classes/${id}`),
-  create: (data: ClassInput) => changing(api<ClassDetail>("/classes", { json: data })),
-  update: (id: number, data: T.ClassUpdate) => changing(api<ClassDetail>(`/classes/${id}`, { method: "PATCH", json: data })),
+  create: (data: ClassInput) => api<ClassDetail>("/classes", { json: data }),
+  update: (id: number, data: T.ClassUpdate) => api<ClassDetail>(`/classes/${id}`, { method: "PATCH", json: data }),
   renewCode: (id: number) => api<ClassDetail>(`/classes/${id}/code`, { method: "POST" }),
   /** Lớp đã có bài nộp thì phải gửi kèm đúng tên lớp. */
-  remove: (id: number, confirm = "") => changing(api<void>(`/classes/${id}?confirm=${encodeURIComponent(confirm)}`, { method: "DELETE" })),
-  removeMember: (id: number, studentId: number) => changing(api<void>(`/classes/${id}/members/${studentId}`, { method: "DELETE" })),
-  join: (code: string) => changing(api<ClassSummary>("/classes/join", { json: { code } })),
-  leave: (id: number) => changing(api<void>(`/classes/${id}/leave`, { method: "POST" })),
+  remove: (id: number, confirm = "") => api<void>(`/classes/${id}?confirm=${encodeURIComponent(confirm)}`, { method: "DELETE" }),
+  removeMember: (id: number, studentId: number) => api<void>(`/classes/${id}/members/${studentId}`, { method: "DELETE" }),
+  join: (code: string) => api<ClassSummary>("/classes/join", { json: { code } }),
+  leave: (id: number) => api<void>(`/classes/${id}/leave`, { method: "POST" }),
 };
 
 export function schoolYearOptions(today = new Date()): string[] {
@@ -54,9 +45,6 @@ export function formatSchoolYear(value: string): string {
   return value.replace("-", " – ");
 }
 
-export function formatDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
 
 export function inviteLink(code: string, origin: string): string {
   return `${origin}/lop-hoc?ma=${code}`;

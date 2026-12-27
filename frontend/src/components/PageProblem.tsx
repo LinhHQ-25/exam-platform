@@ -10,7 +10,7 @@ function Missing() {
   useDocumentTitle("Không tìm thấy trang");
   const { user } = useAuth();
   return (
-    <div className="page">
+    <div className="page page-problem">
       <EmptyState title="Không tìm thấy trang này">
         Nội dung có thể đã bị xoá, hoặc bạn không có quyền xem. <Link to={user ? HOME[user.role] : "/"}>Về trang chính</Link>
       </EmptyState>
@@ -34,7 +34,7 @@ export function InlineProblem({ error, onRetry }: { error: ApiError; onRetry: ()
 export default function PageProblem({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   if (!error || error.status === 404 || error.status === 422) return <Missing />;
   return (
-    <div className="page">
+    <div className="page page-problem">
       <EmptyState title={error.status === 0 ? "Mất kết nối" : "Chưa tải được trang này"}>
         {error.message}{" "}
         <button type="button" className="text-button" onClick={onRetry}>

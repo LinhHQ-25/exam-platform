@@ -1,5 +1,6 @@
 import { Laptop, Smartphone } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { api, ApiError, errorText, items, ROLE_LABEL, STUDENT_CODE_PATTERN, type DeviceSession, type User } from "../api";
 import { useAuth } from "../auth";
@@ -204,6 +205,8 @@ export default function AccountPage() {
   const { user, updateUser } = useAuth();
   const { data: sessions, error, reload } = useLoad(() => items<DeviceSession>("/auth/sessions"));
   const [closing, setClosing] = useState<DeviceSession | "others" | null>(null);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("muc") === "bao-mat" ? "bao-mat" : "ho-so";
   if (!user) return null;
   const others = (sessions ?? []).filter((item) => !item.current);
 
@@ -216,30 +219,38 @@ export default function AccountPage() {
         </p>
       </header>
 
-      <div className="account-grid">
-        <div className="account-column">
+      <div className="tabs" role="tablist" aria-label="Nội dung tài khoản">
+        {(["ho-so", "bao-mat"] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setParams(id === "ho-so" ? {} : { muc: id }, { replace: true })}>
+            {id === "ho-so" ? "Hồ sơ" : "Mật khẩu và bảo mật"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "ho-so" ? (
+        <div className="account-grid">
           <section className="panel" aria-labelledby="thong-tin">
             <h2 id="thong-tin" className="panel-title">
               Thông tin
             </h2>
             <ProfileForm user={user} onSaved={updateUser} />
           </section>
-
+          <div className="account-column">
+            <EmailPanel user={user} onChanged={updateUser} />
+            {user.role === "tutor" && <TeacherRequestPanel />}
+            <PersonalDataPanel role={user.role} />
+          </div>
+        </div>
+      ) : (
+        <div className="account-grid">
           <section className="panel" aria-labelledby="doi-mat-khau">
             <h2 id="doi-mat-khau" className="panel-title">
               Đổi mật khẩu
             </h2>
             <PasswordForm onChanged={() => void reload()} />
           </section>
-        </div>
-
-        <div className="account-column">
-          <EmailPanel user={user} onChanged={updateUser} />
+          <div className="account-column">
           <SecondFactorPanel onChanged={() => void reload()} />
-          {user.role === "tutor" && <TeacherRequestPanel />}
-          <PersonalDataPanel role={user.role} />
-        </div>
-
         <section className="panel account-devices" aria-labelledby="thiet-bi">
           <div className="panel-head">
             <h2 id="thiet-bi" className="panel-title">
@@ -247,7 +258,7 @@ export default function AccountPage() {
             </h2>
             {others.length > 0 && (
               <button type="button" className="text-button" onClick={() => setClosing("others")}>
-                Đăng xuất các thiết bị khác
+                Đăng xuất máy khác
               </button>
             )}
           </div>
@@ -284,7 +295,9 @@ export default function AccountPage() {
             </ul>
           )}
         </section>
-      </div>
+          </div>
+        </div>
+      )}
 
       <Confirm
         open={closing !== null}

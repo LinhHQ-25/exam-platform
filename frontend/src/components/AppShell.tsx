@@ -19,8 +19,6 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { givenName, ROLE_LABEL, type User } from "../api";
 import { useAuth } from "../auth";
-import { CLASSES_CHANGED, classesApi } from "../classes";
-import { useLoad } from "../useLoad";
 import { HOME, NAV } from "../workspace";
 import Modal from "./Modal";
 import NoticeBell from "./NoticeBell";
@@ -108,18 +106,10 @@ export default function AppShell() {
   const [sheet, setSheet] = useState<"create" | "me" | null>(null);
 
   const inSchool = user?.role === "teacher" || user?.role === "student";
-  const classes = useLoad(() => (inSchool ? classesApi.list() : Promise.resolve([])), [user?.id, inSchool]);
-  const reloadClasses = classes.reload;
-  useEffect(() => {
-    const again = () => void reloadClasses();
-    window.addEventListener(CLASSES_CHANGED, again);
-    return () => window.removeEventListener(CLASSES_CHANGED, again);
-  }, [reloadClasses]);
 
   useEffect(() => setSheet(null), [location.pathname]);
 
   if (!user) return null;
-  const current = (classes.data ?? []).filter((item) => !item.archived);
   const isTeacher = user.role === "teacher";
   const groups = NAV[user.role];
   const home = HOME[user.role];
@@ -141,7 +131,6 @@ export default function AppShell() {
         <nav className="app-nav" aria-label="Điều hướng chính">
           {groups.map((group) => (
             <div key={group.title} className="app-nav-group">
-              <p className="app-nav-title">{group.title}</p>
               {group.items.map((item) => (
                 <NavLink key={item.to} to={item.to} className="app-nav-link">
                   <item.icon className="ic" aria-hidden="true" />
@@ -150,28 +139,7 @@ export default function AppShell() {
               ))}
             </div>
           ))}
-          {current.length > 0 && (
-            <div className="app-nav-group">
-              <p className="app-nav-title">Lớp học phần</p>
-              {current.slice(0, 6).map((item) => (
-                <NavLink key={item.id} to={`/lop-hoc/${item.id}`} className="app-nav-link app-nav-class">
-                  <span className="nav-dot" aria-hidden="true" />
-                  <span className="app-nav-label">{item.name}</span>
-                  <span className="app-nav-count">{item.student_count}</span>
-                </NavLink>
-              ))}
-            </div>
-          )}
         </nav>
-        <div className="app-side-user">
-          <span className="avatar" aria-hidden="true">
-            {initial(user)}
-          </span>
-          <span className="app-side-user-text">
-            <b>{user.full_name}</b>
-            <small>{ROLE_LABEL[user.role]}</small>
-          </span>
-        </div>
       </aside>
 
       <div className="app-main">
@@ -181,20 +149,22 @@ export default function AppShell() {
           </div>
           <QuickFind role={user.role} />
           <div className="app-top-actions">
-            <div className="app-create">
-              {inSchool && <Popover
-                label={isTeacher ? "Tạo mới" : "Truy cập nhanh"}
-                buttonClassName="btn btn-primary btn-small"
-                button={
-                  <>
-                    <Plus className="ic" aria-hidden="true" />
-                    {isTeacher ? "Tạo mới" : "Truy cập nhanh"}
-                  </>
-                }
-              >
-                {(close) => <CreateActions isTeacher={isTeacher} onPick={close} />}
-              </Popover>}
-            </div>
+            {isTeacher && (
+              <div className="app-create">
+                <Popover
+                  label="Tạo mới"
+                  buttonClassName="btn btn-primary"
+                  button={
+                    <>
+                      <Plus className="ic" aria-hidden="true" />
+                      Tạo mới
+                    </>
+                  }
+                >
+                  {(close) => <CreateActions isTeacher onPick={close} />}
+                </Popover>
+              </div>
+            )}
             <NoticeBell userId={user.id} />
             <div className="app-user">
               <Popover
@@ -207,7 +177,6 @@ export default function AppShell() {
                     </span>
                     <span className="user-button-text">
                       {user.full_name}
-                      <small>{ROLE_LABEL[user.role]}</small>
                     </span>
                     <ChevronDown className="ic ic-small" aria-hidden="true" />
                   </>
@@ -217,7 +186,9 @@ export default function AppShell() {
                   <div className="menu">
                     <p className="menu-head">
                       {user.full_name}
-                      <small>{user.email}</small>
+                      <small>
+                        {ROLE_LABEL[user.role]}, {user.email}
+                      </small>
                     </p>
                     <Link to="/tai-khoan" className="menu-item" onClick={close}>
                       <UserRound className="ic" aria-hidden="true" />

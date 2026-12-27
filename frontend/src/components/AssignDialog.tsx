@@ -139,15 +139,25 @@ export default function AssignDialog({
         />
       </label>
       <div className="form-row">
-        <label className="filter">
-          <span>Mở lúc</span>
+        <div className="filter">
+          <span className="filter-head">
+            <label htmlFor={`${id}-opens`}>Mở lúc</label>
+            <button
+              type="button"
+              className="filter-action"
+              onClick={() => setValues({ ...values, opens_at: toLocalInput(new Date()) })}
+            >
+              Mở ngay
+            </button>
+          </span>
           <input
+            id={`${id}-opens`}
             type="datetime-local"
             className="input"
             value={values.opens_at}
             onChange={(event) => setValues({ ...values, opens_at: event.target.value })}
           />
-        </label>
+        </div>
         <label className="filter">
           <span>Đóng lúc</span>
           <input

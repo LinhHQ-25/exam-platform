@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api";
 import { useAuth } from "../auth";
 import Button from "../components/Button";
-import ClassTable from "../components/ClassCover";
+import ClassCards from "../components/ClassCards";
 import EmptyState from "../components/EmptyState";
 import { TextField } from "../components/Field";
 import Modal from "../components/Modal";
@@ -21,7 +21,6 @@ import {
 import { coursesApi } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import { SideNotes, SideSummary } from "../components/SideSummary";
 
 export function ClassForm({
   initial,
@@ -216,11 +215,6 @@ export default function ClassesPage() {
       <header className="page-header page-header-row">
         <div>
           <h1 className="page-title">Lớp học phần</h1>
-          <p className="page-intro">
-            {isTeacher
-              ? "Mỗi lớp có một mã tham gia riêng. Sinh viên dùng mã để vào lớp, sau đó giảng viên giao đề cho lớp."
-              : "Các lớp học phần bạn đang theo học. Bài được giao hiển thị trong từng lớp và tại mục Bài được giao."}
-          </p>
         </div>
         {isTeacher && (
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -244,8 +238,6 @@ export default function ClassesPage() {
         </div>
       )}
 
-      <div className="page-split">
-        <div className="page-split-main">
       {loading && !data ? (
         <PageLoading inline />
       ) : error ? (
@@ -257,8 +249,7 @@ export default function ClassesPage() {
         </div>
       ) : active.length > 0 ? (
         <section aria-label="Danh sách lớp">
-          {!isTeacher && <h2 className="section-title">Lớp của tôi ({active.length})</h2>}
-          <ClassTable items={active} isTeacher={isTeacher} />
+          <ClassCards items={active} isTeacher={isTeacher} />
         </section>
       ) : isTeacher ? (
         <EmptyState title="Bạn chưa có lớp nào">
@@ -273,42 +264,9 @@ export default function ClassesPage() {
       {archived.length > 0 && (
         <details className="archived-classes">
           <summary>Lớp đã lưu trữ ({archived.length})</summary>
-          <ClassTable items={archived} isTeacher={isTeacher} />
+          <ClassCards items={archived} isTeacher={isTeacher} />
         </details>
       )}
-        </div>
-        <aside className="page-split-aside">
-          {isTeacher ? (
-            <>
-              <SideSummary
-                title="Tổng hợp"
-                rows={[
-                  { label: "Lớp đang dạy", value: active.length },
-                  { label: "Sinh viên", value: active.reduce((total, item) => total + item.student_count, 0) },
-                  { label: "Lớp chưa gắn học phần", value: active.filter((item) => !item.course_id).length },
-                ]}
-              />
-              <SideNotes
-                title="Mời sinh viên vào lớp"
-                items={[
-                  "Mở lớp, sao chép mã lớp hoặc đường dẫn mời.",
-                  "Gửi cho sinh viên qua kênh liên lạc của lớp.",
-                  "Sinh viên đăng nhập và nhập mã để tham gia; danh sách cập nhật ngay.",
-                ]}
-              />
-            </>
-          ) : (
-            <SideNotes
-              title="Tham gia lớp học phần"
-              items={[
-                "Nhận mã lớp gồm 6 ký tự từ giảng viên.",
-                "Nhập mã vào ô Vào lớp mới ở đầu trang.",
-                "Bài được giao sẽ hiển thị trong lớp và tại mục Bài được giao.",
-              ]}
-            />
-          )}
-        </aside>
-      </div>
 
       {isTeacher && (
         <Modal open={creating} title="Tạo lớp học phần" sticky onClose={closeCreate}>

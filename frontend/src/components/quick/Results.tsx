@@ -206,7 +206,7 @@ export default function Results({
         </div>
       )}
       <div className="quick-summary">
-        <dl className="stat-tiles">
+        <dl className="big-stats">
           <div>
             <dt>Đã nộp</dt>
             <dd>
@@ -217,14 +217,6 @@ export default function Results({
           <div>
             <dt>Trung bình</dt>
             <dd>{stats.average !== null ? points(stats.average) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Cao nhất</dt>
-            <dd>{stats.highest !== null ? points(stats.highest) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Thấp nhất</dt>
-            <dd>{stats.lowest !== null ? points(stats.lowest) : "–"}</dd>
           </div>
         </dl>
         <Histogram stats={stats} />
@@ -242,13 +234,13 @@ export default function Results({
           <CopyButton text={scoreText(test, entries)} label="Sao chép bảng điểm" />
           <button
             type="button"
-            className="btn btn-secondary btn-small"
+            className="btn btn-secondary"
             onClick={() => void download(`/quick-tests/${test.id}/export`, `bang-diem-${test.code}.xlsx`).catch((caught) => setError(errorText(caught)))}
           >
             <Download className="ic" aria-hidden="true" /> Xuất Excel
           </button>
           {test.state === "ended" && (
-            <Button type="button" variant="secondary" className="btn-small" loading={copying} onClick={() => void again()}>
+            <Button type="button" variant="secondary" loading={copying} onClick={() => void again()}>
               <Copy className="ic" aria-hidden="true" /> Dùng lại đề này
             </Button>
           )}

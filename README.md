@@ -140,6 +140,7 @@ Tự đối chiếu với OWASP ASVS 5.0 mức 1, kèm phần còn thiếu: [doc
 | Tệp | Dùng khi |
 | --- | --- |
 | `bat-gui-thu.bat` | Bật gửi mã đăng ký và mã quên mật khẩu qua Gmail. Hỏi địa chỉ và mật khẩu ứng dụng, gửi thử một thư rồi mới lưu |
+| `bat-ai.bat` | Bật AI chấm tự luận và gợi ý câu hỏi bằng Gemini. Hỏi khoá, tự chọn mô hình, chấm thử hai bài mẫu rồi mới lưu |
 | `mo-wifi.bat` | Cho điện thoại cùng mạng Wi-Fi vào phòng kiểm tra nhanh. Giám sát bằng camera thì vẫn cần HTTPS |
 | `kiem-tra-cau-hinh.bat` | Xem database, gửi thư và AI đã sẵn sàng chưa |
 | `sao-luu.bat`, `khoi-phuc.bat` | Sao lưu và khôi phục database |
@@ -148,16 +149,20 @@ Phát triển giao diện: trong thư mục `frontend`, chạy `npm install` r�
 
 ## Bật AI (không bắt buộc)
 
-Thêm vào `.env` rồi khởi động lại máy chủ. Ví dụ với Gemini (có gói miễn phí, tạo khoá tại Google AI Studio):
+Tạo khoá Gemini miễn phí tại https://aistudio.google.com/apikey, chạy `bat-ai.bat` rồi dán khoá vào. Chương trình hỏi Google xem khoá dùng được mô hình Flash nào, cho mô hình chấm thử một bài đủ ý và một bài không có ý nào, đúng barem thì mới ghi vào `.env`. Sau đó khởi động lại web.
+
+Ở gói miễn phí, Google được dùng nội dung gửi lên để cải thiện sản phẩm. Chấm bài của sinh viên thật thì dùng gói trả phí, hoặc một mô hình chạy trên máy.
+
+Muốn tự cấu hình, thêm vào `.env`:
 
 ```
 AI_PROVIDER=openai
 AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-AI_MODEL=<tên model Gemini hiện có, xem trong tài liệu Gemini API>
+AI_MODEL=gemini-3.8-flash
 AI_API_KEY=<khoá của bạn>
 ```
 
-Hoặc với Claude: `AI_PROVIDER=anthropic`, `AI_MODEL`, `AI_API_KEY`. Mọi dịch vụ tương thích API OpenAI (kể cả Ollama chạy trên máy) đều dùng được qua `AI_PROVIDER=openai` và `AI_BASE_URL`.
+Với Claude: `AI_PROVIDER=anthropic`, `AI_MODEL`, `AI_API_KEY`. Mọi dịch vụ tương thích API OpenAI (kể cả Ollama chạy trên máy) đều dùng được qua `AI_PROVIDER=openai` và `AI_BASE_URL`.
 
 ## Kiểm thử
 

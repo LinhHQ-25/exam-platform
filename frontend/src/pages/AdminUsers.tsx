@@ -30,7 +30,7 @@ function Status() {
   const size = (bytes: number) => `${(bytes / 1024 / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} MB`;
   return (
     <>
-      <dl className="stat-tiles stat-tiles-plain">
+      <dl className="big-stats">
         <div>
           <dt>Đang hoạt động</dt>
           <dd>
@@ -45,15 +45,6 @@ function Status() {
         <div>
           <dt>Tài khoản</dt>
           <dd>{(data.students + data.teachers + data.tutors).toLocaleString("vi-VN")}</dd>
-        </div>
-        <div className={data.open_requests ? "is-attention" : ""}>
-          <dt>Chờ duyệt giảng viên</dt>
-          <dd>{data.open_requests}</dd>
-          {data.open_requests > 0 && (
-            <Link className="stat-link" to="/duyet-giang-vien">
-              Xem yêu cầu
-            </Link>
-          )}
         </div>
       </dl>
       <ul className="system-line">
@@ -308,7 +299,7 @@ export default function AdminUsersPage() {
                 <th scope="col">Người dùng</th>
                 <th scope="col">Vai trò</th>
                 <th scope="col">Trạng thái</th>
-                <th scope="col">Tạo lúc</th>
+                <th scope="col">Tạo ngày</th>
                 <th scope="col">
                   <span className="sr-only">Thao tác</span>
                 </th>
@@ -338,7 +329,7 @@ export default function AdminUsersPage() {
                       <span className="status-pill status-done">Hoạt động</span>
                     )}
                   </td>
-                  <td data-label="Tạo lúc">{dateTime(user.created_at)}</td>
+                  <td data-label="Tạo ngày">{new Date(user.created_at).toLocaleDateString("vi-VN")}</td>
                   <td className="col-action">
                     <button type="button" className="btn btn-secondary btn-small" onClick={() => setPicked(user)}>
                       Mở<span className="sr-only"> tài khoản {user.full_name}</span>

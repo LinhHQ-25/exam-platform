@@ -23,6 +23,7 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
+/** Các trang đi cùng nhau, cách nhóm khác một khoảng. */
 export interface NavGroup {
   title: string;
   items: NavItem[];

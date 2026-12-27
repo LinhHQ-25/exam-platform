@@ -8,7 +8,7 @@ import AssignmentList from "../components/AssignmentList";
 import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import PageLoading from "../components/PageLoading";
-import { classesApi, formatDay, inviteLink, termText, type ClassDetail, type Member } from "../classes";
+import { classesApi, inviteLink, termText, type ClassDetail, type Member } from "../classes";
 import { assignmentsApi } from "../lms";
 import { normalize } from "../text";
 import { useDocumentTitle } from "../useDocumentTitle";
@@ -49,23 +49,13 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <span className="roster-count">{members.length} sinh viên</span>
       </div>
       <table className="table">
         <thead>
           <tr>
-            <th scope="col" className="col-number">
-              STT
-            </th>
-            <th scope="col" className="col-code">
-              MSSV
-            </th>
             <th scope="col">Họ và tên</th>
             <th scope="col" className="col-email">
               Email
-            </th>
-            <th scope="col" className="col-date">
-              Ngày vào lớp
             </th>
             <th scope="col">
               <span className="sr-only">Thao tác</span>
@@ -73,21 +63,18 @@ function StudentsTab({ detail, onRemove }: { detail: ClassDetail; onRemove: (mem
           </tr>
         </thead>
         <tbody>
-          {members.map((member, index) => (
+          {members.map((member) => (
             <tr key={member.id}>
-              <td className="col-number">{index + 1}</td>
-              <td className="col-code">{member.student_code || <span className="muted">Chưa khai</span>}</td>
               <td>
                 <span className="person">
                   <Avatar name={member.full_name} />
                   <span className="person-text">
                     <span className="roster-name">{member.full_name}</span>
-                    <span className="roster-email-mobile">{member.student_code || shownEmail(member.email)}</span>
+                    <span className="roster-email">{member.student_code || "Chưa khai mã số"}</span>
                   </span>
                 </span>
               </td>
               <td className="col-email">{shownEmail(member.email)}</td>
-              <td className="col-date">{formatDay(member.joined_at)}</td>
               <td className="col-action">
                 <button
                   type="button"
@@ -214,14 +201,12 @@ export default function ClassDetailPage() {
 
       <header className="class-hero">
         <div className="class-hero-text">
-          <p className="class-hero-subject">
-            {data.course_name ?? "Chưa gắn học phần"}, {termText(data).toLowerCase()}
-          </p>
           <h1 className="page-title">
             Lớp {data.name} {data.archived && <span className="status-pill status-muted">Đã lưu trữ</span>}
           </h1>
           <p className="page-intro">
-            {isOwner ? `${data.student_count} sinh viên` : `Giảng viên ${data.teacher_name}`}
+            {data.course_name ?? "Chưa gắn học phần"}, {termText(data).toLowerCase()}
+            {!isOwner && `, giảng viên ${data.teacher_name}`}
           </p>
         </div>
         {isOwner && data.archived ? (
@@ -235,11 +220,8 @@ export default function ClassDetailPage() {
             <p className="share-label">Mã lớp</p>
             <p className="share-code">{data.code}</p>
             <div className="share-actions">
-              <CopyButton text={data.code!} label="Sao chép mã" />
-              <CopyButton text={inviteLink(data.code!, origin)} label="Sao chép đường dẫn mời" />
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => setConfirm("code")}>
-                Đổi mã
-              </button>
+              <CopyButton text={data.code!} label="Chép mã" />
+              <CopyButton text={inviteLink(data.code!, origin)} label="Chép đường dẫn mời" />
             </div>
           </div>
         ) : (
@@ -308,6 +290,17 @@ export default function ClassDetailPage() {
                 {saved ? "Đã lưu thay đổi." : ""}
               </p>
             </section>
+            {!data.archived && (
+              <section className="settings-block" aria-labelledby="doi-ma-lop">
+                <h2 id="doi-ma-lop" className="section-title">
+                  Mã lớp
+                </h2>
+                <p>Đổi mã khi mã cũ bị lộ ra ngoài lớp. Sinh viên đã vào lớp không bị ảnh hưởng.</p>
+                <button type="button" className="btn btn-secondary" onClick={() => setConfirm("code")}>
+                  Đổi mã lớp
+                </button>
+              </section>
+            )}
             <section className="settings-block" aria-labelledby="luu-tru-lop">
               <h2 id="luu-tru-lop" className="section-title">
                 {data.archived ? "Lớp đang lưu trữ" : "Lưu trữ lớp"}

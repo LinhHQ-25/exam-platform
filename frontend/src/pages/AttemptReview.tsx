@@ -13,7 +13,6 @@ import {
   dateTime,
   documentsApi,
   EVENT_LABEL,
-  KIND_LABEL,
   LETTERS,
   points,
   type AttemptReview,
@@ -168,8 +167,7 @@ function AnswerBlock({
     <li className={`review-block review-${answer.kind}`} id={`cau-${answer.position}`}>
       <div className="review-block-head">
         <span className="review-block-number">Câu {answer.position}</span>
-        <span className={`q-kind q-kind-${answer.kind}`}>{KIND_LABEL[answer.kind]}</span>
-        <span className={`status-pill status-${status.tone}`}>{status.label}</span>
+        {answer.kind === "essay" && <span className={`status-pill status-${status.tone}`}>{status.label}</span>}
         <span className={full ? "review-points is-full" : "review-points"}>
           {answer.earned !== null ? points(answer.earned) : "?"}/{points(answer.points)}
         </span>
@@ -243,6 +241,7 @@ export default function AttemptReviewPage() {
   const attemptId = Number(id);
   const { data, setData, error, loading, reload } = useLoad(() => attemptsApi.review(attemptId), [attemptId]);
   const { data: ai } = useLoad(() => documentsApi.aiStatus());
+  const [view, setView] = useState<"essay" | "all" | null>(null);
   const waiting = data?.answers.some((answer) => answer.grade_status === "waiting_ai") ?? false;
 
   useEffect(() => {
@@ -269,6 +268,12 @@ export default function AttemptReviewPage() {
   const pending = data.answers.filter((answer) => answer.grade_status === "needs_review" || answer.grade_status === "waiting_ai").length;
   const others = (roster ?? []).filter((row) => row.attempt_id && row.attempt_id !== attemptId);
   const nextPending = others.find((row) => row.pending > 0);
+  const inClass = (roster ?? []).filter((row) => row.attempt_id);
+  const here = inClass.findIndex((row) => row.attempt_id === attemptId);
+  const essays = data.answers.filter((answer) => answer.kind === "essay");
+  // Còn câu chờ duyệt thì chỉ hiện phần phải chấm; câu trắc nghiệm máy đã chấm xong.
+  const essayOnly = view === null ? pending > 0 && !window.location.hash : view === "essay";
+  const shown = essayOnly ? essays : data.answers;
 
   return (
     <div className="page page-wide">
@@ -286,9 +291,7 @@ export default function AttemptReviewPage() {
           <div>
           <h1 className="page-title">{data.student_name}</h1>
           <p className="page-intro">
-            {data.student_code ? `${data.student_code}, ` : ""}
-            {shownEmail(data.student_email)}. Lớp {data.class_name}. Bắt đầu {dateTime(data.started_at)}
-            {data.submitted_at ? `, nộp ${dateTime(data.submitted_at)}` : ", đang làm"}
+            {data.student_code || shownEmail(data.student_email)}, lớp {data.class_name}. {data.submitted_at ? `Nộp ${dateTime(data.submitted_at)}` : "Đang làm"}
             {data.auto_submitted ? " (hệ thống tự thu)" : ""}.
           </p>
           </div>
@@ -309,38 +312,49 @@ export default function AttemptReviewPage() {
         </div>
       )}
 
+      {essays.length > 0 && essays.length < data.answers.length && (
+        <div className="chip-row" role="group" aria-label="Phần bài làm">
+          <button type="button" className="chip" aria-pressed={essayOnly} onClick={() => setView("essay")}>
+            Câu tự luận ({essays.length})
+          </button>
+          <button type="button" className="chip" aria-pressed={!essayOnly} onClick={() => setView("all")}>
+            Tất cả câu ({data.answers.length})
+          </button>
+        </div>
+      )}
+
       <div className="attempt-layout">
         <ol className="review-blocks">
-          {data.answers.map((answer) => (
+          {shown.map((answer) => (
             <AnswerBlock key={answer.question_id} attemptId={attemptId} answer={answer} aiEnabled={ai?.enabled ?? false} onChange={setData} />
           ))}
         </ol>
         <aside className="attempt-side">
-          <section className="side-panel" aria-labelledby="muc-luc">
-            <h2 id="muc-luc" className="side-panel-title">
-              Các câu
-            </h2>
-            <ol className="jump-grid">
-              {data.answers.map((answer) => (
-                <li key={answer.question_id}>
-                  <a
-                    href={`#cau-${answer.position}`}
-                    className={`jump jump-${answer.grade_status === "needs_review" || answer.grade_status === "waiting_ai" ? "pending" : answer.earned !== null && Number(answer.earned) === Number(answer.points) ? "full" : answer.earned !== null && Number(answer.earned) > 0 ? "part" : "zero"}`}
-                    aria-label={`Câu ${answer.position}`}
-                  >
-                    {answer.position}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section className="side-panel" aria-labelledby="nhat-ky">
+          {!essayOnly && (
+            <section className="side-panel" aria-labelledby="muc-luc">
+              <h2 id="muc-luc" className="side-panel-title">
+                Các câu
+              </h2>
+              <ol className="jump-grid">
+                {data.answers.map((answer) => (
+                  <li key={answer.question_id}>
+                    <a
+                      href={`#cau-${answer.position}`}
+                      className={`jump jump-${answer.grade_status === "needs_review" || answer.grade_status === "waiting_ai" ? "pending" : answer.earned !== null && Number(answer.earned) === Number(answer.points) ? "full" : answer.earned !== null && Number(answer.earned) > 0 ? "part" : "zero"}`}
+                      aria-label={`Câu ${answer.position}`}
+                    >
+                      {answer.position}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {data.events.length > 0 && (
+            <section className="side-panel" aria-labelledby="nhat-ky">
             <h2 id="nhat-ky" className="side-panel-title">
               Nhật ký giám sát
             </h2>
-            {data.events.length === 0 ? (
-              <p className="side-panel-empty">Không có cảnh báo nào.</p>
-            ) : (
               <ol className="event-feed">
                 {data.events.map((event, index) => (
                   <li key={index}>
@@ -353,8 +367,8 @@ export default function AttemptReviewPage() {
                   </li>
                 ))}
               </ol>
-            )}
-          </section>
+            </section>
+          )}
           {history && history.length > 0 && (
             <section className="side-panel" aria-labelledby="lich-su">
               <h2 id="lich-su" className="side-panel-title">
@@ -372,20 +386,19 @@ export default function AttemptReviewPage() {
               </ol>
             </section>
           )}
-          {others.length > 0 && (
-            <section className="side-panel" aria-labelledby="bai-khac">
-              <h2 id="bai-khac" className="side-panel-title">
-                Bài khác trong lớp
-              </h2>
-              <ul className="other-list">
-                {others.map((row) => (
-                  <li key={row.student_id}>
-                    <Link to={`/bai-lam/${row.attempt_id}`}>{row.full_name}</Link>
-                    {row.pending > 0 ? <small className="pending-tag">chờ duyệt</small> : <small>{row.score10 !== null ? points(row.score10) : ""}</small>}
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {here >= 0 && inClass.length > 1 && (
+            <nav className="next-student" aria-label="Bài khác trong lớp">
+              {inClass[here - 1] && (
+                <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here - 1].attempt_id}`}>
+                  Bài trước
+                </Link>
+              )}
+              {inClass[here + 1] && (
+                <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here + 1].attempt_id}`}>
+                  Bài sau
+                </Link>
+              )}
+            </nav>
           )}
         </aside>
       </div>

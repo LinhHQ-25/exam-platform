@@ -17,7 +17,7 @@ ENV = Path(__file__).resolve().parent.parent / ".env"
 HOSTS = {"gmail.com": "smtp.gmail.com", "outlook.com": "smtp-mail.outlook.com", "hotmail.com": "smtp-mail.outlook.com"}
 
 
-def write(path: Path, values: dict[str, str]) -> None:
+def write(path: Path, values: dict[str, str], title: str = "Gửi thư") -> None:
     """Sửa đúng những dòng cần sửa, giữ nguyên phần còn lại của tệp."""
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     left = {name: f'"{value}"' if " " in value else value for name, value in values.items()}
@@ -26,7 +26,7 @@ def write(path: Path, values: dict[str, str]) -> None:
         if name in left and not line.lstrip().startswith("#"):
             lines[index] = f"{name}={left.pop(name)}"
     if left:
-        lines += ["", "# Gửi thư", *(f"{name}={value}" for name, value in left.items())]
+        lines += ["", f"# {title}", *(f"{name}={value}" for name, value in left.items())]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

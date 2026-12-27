@@ -68,7 +68,7 @@ def mail(to: str) -> Result:
 
 def model() -> Result:
     if not ai.enabled():
-        return None, "chưa đặt AI_PROVIDER, AI_API_KEY và AI_MODEL. Tự luận chờ giảng viên chấm tay"
+        return None, "chưa bật, chạy bat-ai.bat để bật. Tự luận chờ giảng viên chấm tay"
     try:
         points, _ = ai.grade_essay("1 + 1 bằng mấy?", "Trả lời đúng: 1 điểm.", "2", [], "Bằng 2.", ai.Decimal(1))
     except ai.AIError as error:

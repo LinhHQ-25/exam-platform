@@ -232,39 +232,6 @@ function ExtraTime({ row, onDone, onCancel }: { row: RosterRow; onDone: () => vo
   );
 }
 
-function Distribution({ rows }: { rows: RosterRow[] }) {
-  const scores = rows.filter((row) => row.score10 !== null && row.pending === 0).map((row) => Number(row.score10));
-  const buckets = [
-    { label: "Dưới 5", count: scores.filter((score) => score < 5).length },
-    { label: "5 đến dưới 7", count: scores.filter((score) => score >= 5 && score < 7).length },
-    { label: "7 đến dưới 9", count: scores.filter((score) => score >= 7 && score < 9).length },
-    { label: "Từ 9", count: scores.filter((score) => score >= 9).length },
-  ];
-  const max = Math.max(1, ...buckets.map((bucket) => bucket.count));
-  return (
-    <section className="side-panel" aria-labelledby="pho-diem">
-      <h2 id="pho-diem" className="side-panel-title">
-        Phổ điểm (thang 10)
-      </h2>
-      {scores.length === 0 ? (
-        <p className="side-panel-empty">Chưa có bài nào chấm xong.</p>
-      ) : (
-        <ul className="dist">
-          {buckets.map((bucket) => (
-            <li key={bucket.label}>
-              <span>{bucket.label}</span>
-              <span className="dist-track">
-                <span className="dist-fill" style={{ width: `${(bucket.count / max) * 100}%` }} />
-              </span>
-              <b>{bucket.count}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 export default function AssignmentMonitorPage() {
   const { id } = useParams();
   const assignmentId = Number(id);
@@ -337,6 +304,8 @@ export default function AssignmentMonitorPage() {
   ];
   // Đáp án đã công bố cho người nộp thì không mở lại bài được nữa.
   const revealed = item.show_result === "after_submit" || (item.show_result === "after_close" && item.state === "closed" && counts.in_progress === 0);
+  const watched = item.proctoring;
+  const watching = watched && item.state === "open";
   const firstPending = rows?.find((row) => row.pending > 0 && row.attempt_id);
 
   return (
@@ -360,16 +329,11 @@ export default function AssignmentMonitorPage() {
 
       <header className="monitor-head">
         <div>
-          <p className="monitor-sub">
-            <span className={`status-pill status-${badge.tone}`}>{badge.label}</span>
-            <Link to={`/lop-hoc/${item.class_id}`}>{item.class_name}</Link>
-            {item.course_name && <span>{item.course_name}</span>}
-          </p>
-          <h1 className="page-title">{item.title}</h1>
+          <h1 className="page-title">
+            {item.title} <span className={`status-pill status-${badge.tone}`}>{badge.label}</span>
+          </h1>
           <p className="page-intro">
-            {timeLine(item)}. {item.duration_minutes} phút, {item.question_count} câu, {points(item.total_points)} điểm.
-            {item.proctoring ? " Có giám sát." : ""}{" "}
-            <Link to={`/de-thi/${item.exam_id}`}>Xem đề</Link>
+            Lớp <Link to={`/lop-hoc/${item.class_id}`}>{item.class_name}</Link>. {timeLine(item)}, làm trong {item.duration_minutes} phút.
           </p>
         </div>
         <div className="monitor-actions">
@@ -381,21 +345,21 @@ export default function AssignmentMonitorPage() {
           )}
           <button
             type="button"
-            className="btn btn-secondary btn-small"
+            className="btn btn-secondary"
             onClick={() => void download(`/assignments/${item.id}/export`, `bang-diem-${item.class_name}-${item.id}.xlsx`).catch((caught) => setActionError(errorText(caught)))}
           >
             <Download className="ic" aria-hidden="true" /> Xuất Excel
           </button>
-          <button type="button" className="btn btn-secondary btn-small" onClick={() => setDialog("edit")}>
-            Cài đặt bài
+          <button type="button" className="btn btn-secondary" onClick={() => setDialog("edit")}>
+            Cài đặt
           </button>
           {(item.state === "open" || (item.state === "closed" && counts.in_progress > 0)) && (
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => setDialog("close")}>
+            <button type="button" className="btn btn-quiet" onClick={() => setDialog("close")}>
               {item.state === "open" ? "Đóng bài sớm" : "Thu bài ngay"}
             </button>
           )}
           {item.started_count === 0 && (
-            <button type="button" className="btn btn-quiet btn-small btn-quiet-danger" onClick={() => setDialog("delete")}>
+            <button type="button" className="btn btn-quiet btn-quiet-danger" onClick={() => setDialog("delete")}>
               Xoá
             </button>
           )}
@@ -419,7 +383,7 @@ export default function AssignmentMonitorPage() {
         </div>
       )}
 
-      <dl className="stat-tiles">
+      <dl className="big-stats">
         <div>
           <dt>Đã nộp</dt>
           <dd>
@@ -427,26 +391,30 @@ export default function AssignmentMonitorPage() {
             <small>/{item.student_count}</small>
           </dd>
         </div>
-        <div>
-          <dt>Đang làm</dt>
-          <dd>{counts.in_progress}</dd>
-        </div>
-        <div>
-          <dt>Điểm trung bình</dt>
-          <dd>{item.average_score !== null ? points(item.average_score) : "–"}</dd>
-        </div>
-        <div className={item.pending_review ? "is-attention" : ""}>
-          <dt>Câu tự luận chờ duyệt</dt>
+        {(item.state === "open" || counts.in_progress > 0) && (
+          <div>
+            <dt>Đang làm</dt>
+            <dd>{counts.in_progress}</dd>
+          </div>
+        )}
+        {item.average_score !== null && (
+          <div className="is-score">
+            <dt>Điểm trung bình</dt>
+            <dd>{points(item.average_score)}</dd>
+          </div>
+        )}
+        {(item.pending_review ?? 0) > 0 && <div className="is-attention">
+          <dt>Tự luận chờ duyệt</dt>
           <dd>{item.pending_review}</dd>
           {firstPending && (
             <Link className="stat-link" to={`/bai-lam/${firstPending.attempt_id}`}>
               Duyệt ngay
             </Link>
           )}
-        </div>
+        </div>}
       </dl>
 
-      <div className="monitor">
+      <div className={watching ? "monitor" : "monitor is-single"}>
         <section className="monitor-main" aria-label="Danh sách sinh viên">
           <div className="roster-tools">
             <label className="roster-search">
@@ -454,7 +422,7 @@ export default function AssignmentMonitorPage() {
               <input type="search" className="input" placeholder="Tìm theo tên, mã số hoặc email" value={query} onChange={(event) => setQuery(event.target.value)} />
             </label>
             <div className="chip-row" role="group" aria-label="Lọc sinh viên">
-              {filters.map((option) => (
+              {filters.filter((option) => option.id === "all" || counts[option.id] > 0 || filter === option.id).map((option) => (
                 <button key={option.id} type="button" className="chip" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
                   {option.label}
                   <span className="chip-count">{counts[option.id]}</span>
@@ -469,12 +437,12 @@ export default function AssignmentMonitorPage() {
           ) : rows.length === 0 ? (
             <EmptyState title="Lớp chưa có sinh viên">Gửi mã lớp để sinh viên tham gia trước giờ thi.</EmptyState>
           ) : (
-            <table className="table monitor-table roster-table">
+            <table className={`table monitor-table roster-table${watched ? "" : " is-unwatched"}`}>
               <thead>
                 <tr>
                   <th scope="col">Sinh viên</th>
                   <th scope="col">Tiến độ</th>
-                  <th scope="col">Cảnh báo</th>
+                  {watched && <th scope="col">Cảnh báo</th>}
                   <th scope="col">Điểm</th>
                   <th scope="col">
                     <span className="sr-only">Thao tác</span>
@@ -498,14 +466,15 @@ export default function AssignmentMonitorPage() {
                         {STATUS_LABEL[row.status]}
                       </span>
                       {row.extra_minutes > 0 && <span className="extra-time">+{row.extra_minutes} phút</span>}
-                      {row.status !== "not_started" && (
+                      {row.status === "in_progress" && (
                         <span className="progress-line">
                           <BubbleMeter value={row.answered} total={row.total} max={16} label={`${row.answered}/${row.total} câu`} />
                           {row.answered}/{row.total}
                         </span>
                       )}
+                      {row.status === "submitted" && row.answered < row.total && <span className="progress-line">Bỏ trống {row.total - row.answered} câu</span>}
                     </td>
-                    <td data-label="Cảnh báo">
+                    {watched && <td data-label="Cảnh báo">
                       {row.event_count ? (
                         <span className="flag">
                           <AlertTriangle className="ic ic-small" aria-hidden="true" />
@@ -515,7 +484,7 @@ export default function AssignmentMonitorPage() {
                       ) : (
                         <span className="muted">Không</span>
                       )}
-                    </td>
+                    </td>}
                     <td data-label="Điểm">
                       {row.score10 !== null ? <b className={row.pending ? "score is-partial" : "score"}>{points(row.score10)}</b> : <span className="muted">–</span>}
                       {row.pending > 0 && <small className="pending-tag">Tạm tính, {row.pending} câu chờ duyệt</small>}
@@ -546,17 +515,13 @@ export default function AssignmentMonitorPage() {
           {rows && rows.length > 0 && visible.length === 0 && <p className="roster-empty">Không có sinh viên nào trong mục này.</p>}
         </section>
 
-        <aside className="monitor-side">
+        {watching && <aside className="monitor-side">
           <section className="side-panel" aria-labelledby="canh-bao">
             <h2 id="canh-bao" className="side-panel-title">
-              Cảnh báo trong phiên này
+              Cảnh báo giám sát
             </h2>
             {events.length === 0 ? (
-              <p className="side-panel-empty">
-                {item.proctoring
-                  ? "Các sự kiện rời trang, thoát toàn màn hình hoặc không nhận diện được khuôn mặt được hiển thị tại đây theo thời gian thực."
-                  : "Giám sát đang tắt cho bài này. Có thể bật trong mục Cài đặt bài."}
-              </p>
+              <p className="side-panel-empty">Chưa có cảnh báo nào. Ai rời trang hoặc khuất mặt khỏi camera sẽ hiện ở đây.</p>
             ) : (
               <ol className="event-feed" aria-live="polite">
                 {events.map((event, index) => (
@@ -571,8 +536,7 @@ export default function AssignmentMonitorPage() {
               </ol>
             )}
           </section>
-          <Distribution rows={rows ?? []} />
-        </aside>
+        </aside>}
       </div>
 
       <Modal open={helping !== null} title={helping?.status === "submitted" ? "Mở lại bài đã nộp" : "Cộng giờ"} sticky onClose={() => setHelping(null)}>

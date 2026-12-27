@@ -8,7 +8,6 @@ import EmptyState from "../components/EmptyState";
 import { TextField } from "../components/Field";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
-import { SideSummary, StepList } from "../components/SideSummary";
 import { coursesApi, type Course } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
@@ -95,25 +94,10 @@ function CourseCard({ course }: { course: Course }) {
         {course.code && <span className="course-code">{course.code}</span>}
       </span>
       <span className="course-card-stats">
-        <span>
-          <b>{course.question_count}</b> câu hỏi
-        </span>
-        <span>
-          <b>{course.exam_count}</b> đề
-        </span>
-        <span>
-          <b>{course.document_count}</b> tài liệu
-        </span>
-        <span>
-          <b>{course.class_count}</b> lớp
-        </span>
+        {course.question_count} câu hỏi, {course.exam_count} đề
       </span>
     </Link>
   );
-}
-
-function sum(list: Course[] | null | undefined, key: "question_count" | "exam_count" | "document_count" | "class_count"): number {
-  return (list ?? []).reduce((total, item) => total + item[key], 0);
 }
 
 export default function CoursesPage() {
@@ -133,17 +117,12 @@ export default function CoursesPage() {
       <header className="page-header page-header-row">
         <div>
           <h1 className="page-title">Học phần và câu hỏi</h1>
-          <p className="page-intro">
-            Mỗi học phần gồm ngân hàng câu hỏi, tài liệu tham khảo cho AI và các đề thi; câu hỏi được tái sử dụng qua nhiều học kỳ.
-          </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           Tạo học phần
         </button>
       </header>
 
-      <div className="page-split">
-        <div className="page-split-main">
       {loading && !data ? (
         <PageLoading inline />
       ) : error ? (
@@ -167,30 +146,6 @@ export default function CoursesPage() {
           </button>
         </EmptyState>
       )}
-        </div>
-        <aside className="page-split-aside">
-          <SideSummary
-            title="Tổng hợp"
-            rows={[
-              { label: "Học phần", value: (data ?? []).length },
-              { label: "Câu hỏi", value: sum(data, "question_count") },
-              { label: "Đề thi", value: sum(data, "exam_count") },
-              { label: "Tài liệu cho AI", value: sum(data, "document_count") },
-              { label: "Lớp đang sử dụng", value: sum(data, "class_count") },
-            ]}
-          />
-          <StepList
-            title="Chuẩn bị một học kỳ"
-            steps={[
-              { label: "Tạo học phần", done: (data ?? []).length > 0 },
-              { label: "Thêm câu hỏi vào ngân hàng", done: sum(data, "question_count") > 0 },
-              { label: "Nạp giáo trình cho AI", done: sum(data, "document_count") > 0 },
-              { label: "Soạn đề thi", done: sum(data, "exam_count") > 0, to: "/de-thi/moi" },
-              { label: "Gắn học phần cho lớp", done: sum(data, "class_count") > 0, to: "/lop-hoc" },
-            ]}
-          />
-        </aside>
-      </div>
 
       <Modal open={creating} title="Tạo học phần" sticky onClose={close}>
         <CourseForm

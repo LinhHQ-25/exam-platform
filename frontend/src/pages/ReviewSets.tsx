@@ -2,10 +2,9 @@ import { Link } from "react-router-dom";
 
 import EmptyState from "../components/EmptyState";
 import PageLoading from "../components/PageLoading";
-import { reviewApi, shortDateTime, siteApi } from "../lms";
+import { reviewApi, siteApi } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
-import { SideNotes } from "../components/SideSummary";
 
 export default function ReviewSetsPage() {
   useDocumentTitle("Ôn tập");
@@ -16,11 +15,9 @@ export default function ReviewSetsPage() {
       <header className="page-header">
         <h1 className="page-title">Ôn tập</h1>
         <p className="page-intro">
-          Các đề đã đóng được giảng viên mở để ôn tập. Lượt ôn tập không tính điểm.
+          Đề đã đóng, làm lại bao nhiêu lần cũng được và không tính điểm. Ôn từng câu thì xem đáp án ngay, làm cả đề thì có tính giờ.
         </p>
       </header>
-      <div className="page-split">
-        <div className="page-split-main">
       {loading && !data ? (
         <PageLoading inline />
       ) : error ? (
@@ -37,16 +34,15 @@ export default function ReviewSetsPage() {
               <div className="try-item-text">
                 <h2>{set.title}</h2>
                 <p className="meta">
-                  {set.class_name}
-                  {set.course_name ? `, ${set.course_name}` : ""}. {set.question_count} câu, đóng {shortDateTime(set.closed_at)}
+                  {set.course_name ?? `Lớp ${set.class_name}`}, {set.question_count} câu
                 </p>
               </div>
               <div className="try-item-actions">
-                <Link className="btn btn-primary btn-small" to={`/on-tap/${set.assignment_id}/on-tap`}>
-                  Chế độ ôn tập
+                <Link className="btn btn-primary" to={`/on-tap/${set.assignment_id}/on-tap`}>
+                  Ôn từng câu
                 </Link>
-                <Link className="btn btn-secondary btn-small" to={`/on-tap/${set.assignment_id}/kiem-tra`}>
-                  Chế độ kiểm tra
+                <Link className="btn btn-secondary" to={`/on-tap/${set.assignment_id}/kiem-tra`}>
+                  Làm cả đề
                 </Link>
               </div>
             </li>
@@ -58,33 +54,25 @@ export default function ReviewSetsPage() {
           <Link to="/thi-thu">làm thử đề mẫu</Link>.
         </EmptyState>
       )}
-        </div>
-        <aside className="page-split-aside">
-          <SideNotes
-            title="Hai chế độ ôn tập"
-            items={[
-              "Chế độ ôn tập: hiển thị đáp án và lời giải ngay sau mỗi câu.",
-              "Chế độ kiểm tra: làm toàn bộ đề có giới hạn thời gian, xem kết quả khi nộp.",
-              "Lượt ôn tập không tính điểm và không giới hạn số lần.",
-            ]}
-          />
-          {samples && samples.length > 0 && (
-          <section className="panel side-notes">
-            <h2 className="panel-title">Đề mẫu</h2>
-            <ul className="side-links">
-              {samples.map((set) => (
-                <li key={set.slug}>
-                  <Link to={`/thi-thu/${set.slug}/on-tap`}>{set.title}</Link>
-                  <small>
+      {samples && samples.length > 0 && (
+        <section className="home-section">
+          <div className="home-section-head">
+            <h2>Đề mẫu</h2>
+          </div>
+          <ul className="class-cards">
+            {samples.map((set) => (
+              <li key={set.slug}>
+                <Link to={`/thi-thu/${set.slug}/on-tap`}>
+                  <b>{set.title}</b>
+                  <span>
                     {set.question_count} câu, {set.minutes} phút
-                  </small>
-                </li>
-              ))}
-            </ul>
-          </section>
-          )}
-        </aside>
-      </div>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

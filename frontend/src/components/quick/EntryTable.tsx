@@ -130,7 +130,6 @@ export default function EntryTable({ test, entries, onChange }: { test: QuickTes
           <tr>
             <th scope="col">Học sinh</th>
             <th scope="col">Tiến độ</th>
-            <th scope="col">Rời trang</th>
             <th scope="col">Điểm</th>
             <th scope="col">
               <span className="sr-only">Thao tác</span>
@@ -154,14 +153,14 @@ export default function EntryTable({ test, entries, onChange }: { test: QuickTes
                 </td>
                 <td data-label="Tiến độ">
                   <span className={`status-pill status-${status.tone}`}>{status.label}</span>
-                  {entry.status !== "waiting" && (
+                  {entry.leaves > 0 && <span className="progress-line">Rời trang {entry.leaves} lần</span>}
+                  {entry.status === "working" && (
                     <span className="progress-line">
                       <BubbleMeter value={entry.answered} total={test.question_count} max={16} label={`${entry.answered}/${test.question_count} câu`} />
                       {entry.answered}/{test.question_count}
                     </span>
                   )}
                 </td>
-                <td data-label="Rời trang">{entry.leaves ? `${entry.leaves} lần` : <span className="muted">Không</span>}</td>
                 <td data-label="Điểm">
                   {entry.score !== null ? <b className="score">{points(entry.score)}</b> : <span className="muted">–</span>}
                   {entry.correct !== null && (

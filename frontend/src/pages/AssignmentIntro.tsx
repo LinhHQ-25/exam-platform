@@ -175,14 +175,9 @@ export default function AssignmentIntroPage() {
           Trước khi bắt đầu
         </h2>
         <ul className="check-list">
-          <li>Mỗi sinh viên có một lượt làm bài. Thời gian vẫn được tính khi bạn đóng trang giữa chừng.</li>
-          <li>Câu trả lời được lưu ngay sau mỗi lần chọn. Khi mất kết nối, bạn có thể vào lại và tiếp tục làm bài.</li>
-          <li>Khi hết giờ, bài được tự động nộp với các câu đã lưu.</li>
-          <li>Câu nhiều đáp án chỉ được tính điểm khi chọn đúng và đủ tất cả đáp án.</li>
+          <li>Bạn có một lượt làm. Đóng trang giữa chừng thì đồng hồ vẫn chạy, vào lại làm tiếp được.</li>
+          <li>Câu trả lời tự lưu sau mỗi lần chọn. Hết giờ thì bài tự nộp.</li>
           <li>Xem điểm và đáp án: {SHOW_RESULT_LABEL[data.show_result].toLowerCase()}.</li>
-          {data.show_result !== "never" && (
-            <li>{data.appeal_days ? `Phúc khảo được nhận trong ${data.appeal_days} ngày kể từ khi có điểm.` : "Bài này không nhận phúc khảo."}</li>
-          )}
         </ul>
       </section>
 

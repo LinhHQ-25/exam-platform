@@ -76,7 +76,7 @@ function Histogram({ stats }: { stats: AssignmentStats }) {
         ))}
       </div>
       <figcaption>
-        Thang 10. Thấp nhất {points(stats.lowest)}, cao nhất {points(stats.highest)}, trung vị {points(stats.median)}.
+        Thang 10. Thấp nhất {points(stats.lowest)}, cao nhất {points(stats.highest)}, trung vị {points(stats.median)}, độ lệch chuẩn {points(stats.deviation)}.
       </figcaption>
     </figure>
   );
@@ -108,16 +108,17 @@ function QuestionRow({ question, submitted, onEdit }: { question: QuestionStat; 
               <span className="muted">Chưa có</span>
             )}
           </span>
-          <span className="item-stat-power">
-            <span className="item-stat-label">Phân biệt</span>
-            {question.discrimination !== null ? <b>{points(question.discrimination)}</b> : <span className="muted">–</span>}
-          </span>
           <span className="item-stat-flag">
             {main && <span className={`status-pill status-${main.code === "easy" ? "muted" : "warn"}`}>{FLAG_LABEL[main.code]}</span>}
           </span>
           <ChevronDown className="ic item-stat-arrow" aria-hidden="true" />
         </summary>
         <div className="item-stat-body">
+          {question.discrimination !== null && (
+            <p className="muted">
+              Độ phân biệt <b>{points(question.discrimination)}</b>
+            </p>
+          )}
           {(question.content.length > 150 || hasMath(question.content)) && (
             <p className="q-content">
               <RichText text={question.content} />
@@ -269,7 +270,7 @@ export default function AssignmentStatsPage() {
               </Link>
             </div>
           )}
-          <dl className="stat-tiles stat-tiles-plain">
+          <dl className="big-stats">
             <div>
               <dt>Điểm trung bình</dt>
               <dd>{stats.mean !== null ? points(stats.mean) : "–"}</dd>
@@ -280,10 +281,6 @@ export default function AssignmentStatsPage() {
                 {stats.pass_count}
                 <small>/{stats.scored}</small>
               </dd>
-            </div>
-            <div>
-              <dt>Độ lệch chuẩn</dt>
-              <dd>{stats.deviation !== null ? points(stats.deviation) : "–"}</dd>
             </div>
             <div>
               <dt>Thời gian làm trung bình</dt>
