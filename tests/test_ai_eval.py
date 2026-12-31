@@ -162,3 +162,15 @@ def test_waiting_time_follows_what_the_service_says(monkeypatch, body, headers, 
     with pytest.raises(ai.AIBusy) as caught:
         ai.complete("", "")
     assert type(caught.value) is kind and caught.value.wait == wait
+
+
+def test_slow_answer_is_not_reported_as_no_network(monkeypatch):
+    for name, value in {"AI_PROVIDER": "openai", "AI_API_KEY": "khoa-gia", "AI_MODEL": "gia"}.items():
+        monkeypatch.setenv(name, value)
+
+    def slow(url, **_):
+        raise httpx.ReadTimeout("quá 90 giây", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", slow)
+    with pytest.raises(ai.AIBusy, match="quá lâu"):
+        ai.complete("", "")

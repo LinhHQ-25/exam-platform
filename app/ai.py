@@ -145,6 +145,8 @@ def complete(system: str, prompt: str, max_tokens: int = 8000, images: Sequence[
             raise busy(error.response) from error
         reason = {401: "khoá API không đúng", 403: "khoá API không có quyền dùng mô hình này", 404: "không có mô hình này"}.get(code, f"mã lỗi {code}")
         raise AIError(f"Dịch vụ AI từ chối: {reason}") from error
+    except httpx.ReadTimeout as error:
+        raise AIBusy("Dịch vụ AI trả lời quá lâu") from error
     except httpx.HTTPError as error:
         raise AIBusy("Không kết nối được dịch vụ AI") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
