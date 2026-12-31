@@ -278,6 +278,8 @@ class Question(Base):
     rubric: Mapped[str] = mapped_column(Text, default="", server_default="")
     images: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")  # khoá trong bảng pictures
     archived: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Nằm trong kho ôn tập: sinh viên lớp học phần được làm và xem đáp án bao nhiêu lần cũng được.
+    practice: Mapped[bool] = mapped_column(default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -296,6 +298,22 @@ class Choice(Base):
     position: Mapped[int] = mapped_column(default=0)
     content: Mapped[str] = mapped_column(Text)
     is_correct: Mapped[bool] = mapped_column(default=False)
+
+
+class PracticeRecord(Base):
+    """Sinh viên đã ôn một câu trong kho ôn tập mấy lần, đúng mấy lần. Không dính tới điểm của lớp."""
+
+    __tablename__ = "practice_records"
+    __table_args__ = (Index("ix_practice_records_question_id", "question_id"),)
+
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True)
+    seen: Mapped[int] = mapped_column(default=1)
+    right: Mapped[int] = mapped_column(default=0)
+    # Lần đầu làm đúng hay sai mới phản ánh câu khó hay dễ; các lần sau người ta đã biết đáp án.
+    first_right: Mapped[bool]
+    last_right: Mapped[bool]
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Exam(Base):
@@ -359,6 +377,8 @@ class Assignment(Base):
     # Bài được dùng tài liệu giấy thì camera không cảnh báo khi thấy sách vở.
     open_book: Mapped[bool] = mapped_column(default=False, server_default="false")
     allow_review: Mapped[bool] = mapped_column(default=False)
+    # Câu tự luận được nộp bằng ảnh chụp bài viết trên giấy.
+    allow_photos: Mapped[bool] = mapped_column(default=False, server_default="false")
     appeal_days: Mapped[int] = mapped_column(default=7, server_default="7")  # 0 là không nhận phúc khảo
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -429,6 +449,32 @@ class Answer(Base):
     ai_points: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     ai_feedback: Mapped[str] = mapped_column(Text, default="", server_default="")
     ai_error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Số ảnh bài viết tay của câu này. Ghi cùng giao dịch với bảng answer_photos, để danh sách lớp không phải đếm lại ảnh.
+    photo_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Chữ AI đọc được từ ảnh bài viết tay, để giảng viên đối chiếu với ảnh trước khi duyệt điểm.
+    transcript: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.choice_ids or (self.text or "").strip() or self.photo_count)
+
+
+class AnswerPhoto(Base):
+    """Ảnh chụp một trang bài viết tay của câu tự luận. Chỉ chủ bài làm và giảng viên của lớp xem được."""
+
+    __tablename__ = "answer_photos"
+    __table_args__ = (Index("ix_answer_photos_answer", "attempt_id", "question_id", "position"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(ForeignKey("attempts.id", ondelete="CASCADE"))
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id"))
+    position: Mapped[int]
+    media_type: Mapped[str] = mapped_column(String(20))
+    width: Mapped[int]
+    height: Mapped[int]
+    size: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
 
 class ProctorEvent(Base):

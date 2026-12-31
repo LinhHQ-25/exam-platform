@@ -4,9 +4,9 @@ Mọi đường dẫn bắt đầu bằng `/api` và theo cùng một bộ quy �
 
 ## Dữ liệu vào
 
-- JSON, tên trường `chữ_thường_gạch_dưới`. Tệp gửi bằng `multipart/form-data`. Đường dẫn `/api/join/{code}` không cần đăng nhập mà dùng vé trong cookie của từng phòng. Riêng đăng nhập nhận biểu mẫu theo OAuth 2.0.
+- JSON, tên trường `chữ_thường_gạch_dưới`. Tệp gửi bằng `multipart/form-data`. Hai nhóm đường dẫn không cần đăng nhập mà dùng vé trong cookie: `/api/join/{code}` cho từng phòng kiểm tra nhanh, `/api/photo-links/{attempt}/{question}` cho điện thoại chụp bài viết tay của một câu. Riêng đăng nhập nhận biểu mẫu theo OAuth 2.0.
 - Trường không có trong mô tả thì bị từ chối, không lặng lẽ bỏ qua.
-- Mã số từ 1 đến 2.147.483.647. Văn bản có giới hạn độ dài và không chứa ký tự NUL. JSON tối đa 1 MB, tệp tối đa 20 MB.
+- Mã số từ 1 đến 2.147.483.647. Văn bản có giới hạn độ dài và không chứa ký tự NUL. JSON tối đa 1 MB, ảnh bài viết tay 4 MB, tệp khác tối đa 20 MB.
 - Thời gian theo ISO 8601 có múi giờ, máy chủ luôn trả về UTC.
 - Quy tắc nghiệp vụ (giờ đóng sau giờ mở, điểm không quá điểm tối đa của câu, chỉ sửa khi bài chưa nộp...) kiểm ở máy chủ, và những quy tắc quan trọng nhất còn được đặt thành ràng buộc trong database.
 
@@ -68,6 +68,17 @@ POST /api/auth/reset-password   {email, code, new_password}
 ## Công thức và hình trong câu hỏi
 
 Phần chữ của câu hỏi, phương án, lời giải và barem nhận công thức LaTeX giữa hai dấu `$`, ví dụ `$x^2 - 5x + 6 = 0$`. Dấu `$` đứng một mình vẫn hiện như chữ thường. Hình tải lên trước ở `POST /api/pictures`, rồi gửi mã hình trong trường `images` của câu hỏi, nhiều nhất 6 hình mỗi câu.
+
+## Ảnh bài viết tay
+
+```
+POST   /api/attempts/{bài}/answers/{câu}/photo-link     mã cho điện thoại, sống 15 phút
+POST   /api/photo-links                {token}          đổi mã lấy cookie của đúng câu đó
+PUT    /api/photo-links/{bài}/{câu}/photos/{mã ảnh}     gửi ảnh từ điện thoại
+PUT    /api/attempts/{bài}/answers/{câu}/photos/{mã ảnh} gửi ảnh từ máy đang làm bài
+```
+
+Mã ảnh là chuỗi ngẫu nhiên do trình duyệt đặt trước khi gửi. Gửi lại cùng một mã thì ghi đè đúng ảnh đó, nên mạng chập chờn không sinh ra ảnh trùng.
 
 ## Đồng bộ với giao diện
 

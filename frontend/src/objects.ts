@@ -4,6 +4,7 @@
 */
 import { alarmsIn, AlarmFilter, readDetections, type ModelInfo, type ObjectAlarm, type Seen } from "./objectRules";
 import type { FromWorker, ToWorker } from "./objects.worker";
+import { keepPlaying } from "./proctor";
 
 const FOLDER = "/mo-hinh";
 const EVERY = 1500; // mili giây giữa hai lần kiểm tra
@@ -45,7 +46,7 @@ export class ObjectWatcher {
     private options: {
       openBook: boolean;
       onState: (state: ObjectState) => void;
-      onSeen?: (seen: Seen[]) => void;
+      onSeen?: (seen: Seen[], ms: number) => void;
       onAlarm?: (kind: ObjectAlarm) => void;
     },
   ) {}
@@ -75,7 +76,7 @@ export class ObjectWatcher {
       return this.look(info);
     }
     const seen = readDetections(message.scores, message.boxes, info);
-    this.options.onSeen?.(seen);
+    this.options.onSeen?.(seen, message.ms);
     for (const kind of this.filter.push(alarmsIn(seen, this.options.openBook))) this.options.onAlarm?.(kind);
     this.slow = message.ms > TOO_SLOW ? this.slow + 1 : 0;
     if (this.slow >= 3) return this.turnOff();
@@ -85,6 +86,7 @@ export class ObjectWatcher {
 
   private look(info: ModelInfo) {
     if (!this.worker) return;
+    keepPlaying(this.video);
     const context = this.video.readyState >= 2 && !document.hidden ? this.canvas.getContext("2d", { willReadFrequently: true }) : null;
     if (!context) {
       this.timer = window.setTimeout(() => this.look(info), EVERY);

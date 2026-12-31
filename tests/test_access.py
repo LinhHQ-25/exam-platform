@@ -12,6 +12,7 @@ from app.main import app
 from app.models import User
 from app.security import open_session
 from tests.test_exam_flow import assign, iso, setup  # noqa: F401
+from tests.test_pictures import png
 
 PUBLIC = {
     ("post", "/api/auth/register"), ("post", "/api/auth/login"), ("post", "/api/auth/logout"), ("get", "/api/auth/session"),
@@ -25,7 +26,9 @@ PUBLIC = {
 ALL = [(method, path) for path, item in app.openapi()["paths"].items() for method in item]
 # Học sinh vào phòng kiểm tra nhanh không có tài khoản mà giữ vé riêng của phòng, nên được thử riêng ở cuối tệp.
 BY_TICKET = [(method, path) for method, path in ALL if path.startswith("/api/join/")]
-OPERATIONS = [operation for operation in ALL if operation not in BY_TICKET]
+# Trang chụp bài trên điện thoại không đăng nhập mà dùng vé đổi từ đường dẫn có chữ ký; cũng thử riêng.
+BY_LINK = [(method, path) for method, path in ALL if path.startswith("/api/photo-links")]
+OPERATIONS = [operation for operation in ALL if operation not in BY_TICKET + BY_LINK]
 QUESTION = {"kind": "single", "content": "Câu?", "choices": [{"content": "A", "is_correct": True}, {"content": "B"}]}
 
 
@@ -59,10 +62,16 @@ def bodies(world: dict) -> dict:
         "/api/attempts/{attempt_id}/reopen": {"minutes": 5, "reason": "Bấm nộp nhầm"},
         "/api/admin/users/{user_id}/lock": {"reason": "Tài khoản lạ"},
         "/api/admin/users/{user_id}/role": {"role": "teacher"},
+        "/api/courses/{course_id}/practice": {"open": True},
+        "/api/questions/{question_id}/practice": {"open": True},
+        "/api/practice/{course_id}/answers": {"question_id": world["question_id"], "choice_ids": [1]},
     }
 
 
-UPLOADS = {"/api/courses/{course_id}/questions/import", "/api/courses/{course_id}/documents"}
+UPLOADS = {
+    "/api/courses/{course_id}/questions/import", "/api/courses/{course_id}/documents",
+    "/api/attempts/{attempt_id}/answers/{question_id}/photos/{photo_id}", "/api/photo-links/{attempt_id}/{question_id}/photos/{photo_id}",
+}  # fmt: skip
 
 
 @pytest.fixture
@@ -70,8 +79,11 @@ def world(client, setup, make_user):  # noqa: F811
     s = setup
     paper = {"file": ("bai-giang.txt", ("Khoá chính xác định duy nhất mỗi bộ. " * 5).encode())}
     document = client.post(f"/api/courses/{s['course']['id']}/documents", files=paper, headers=s["teacher"]).json()
-    assignment = assign(client, s, show_result="after_submit")
+    assignment = assign(client, s, show_result="after_submit", allow_photos=True)
     attempt = client.post(f"/api/assignments/{assignment['id']}/start", headers=s["student"]).json()
+    page = f"/api/attempts/{attempt['id']}/answers/{s['essay']['id']}"
+    photo = client.put(f"{page}/photos/{'a' * 32}", files={"file": ("trang.png", png())}, headers=s["student"]).json()
+    token = client.post(f"{page}/photo-link", headers=s["student"]).json()["token"]
     client.post(f"/api/attempts/{attempt['id']}/submit", headers=s["student"])
     appeal = client.post(
         f"/api/attempts/{attempt['id']}/appeals",
@@ -96,7 +108,7 @@ def world(client, setup, make_user):  # noqa: F811
         class_id=s["classroom"]["id"], course_id=s["course"]["id"], question_id=s["single"]["id"], exam_id=s["exam"]["id"],
         assignment_id=assignment["id"], attempt_id=attempt["id"], appeal_id=appeal["id"], document_id=document["id"],
         session_id=sessions[0]["id"], student_id=me["id"], test_id=room["id"], code=room["code"], entry_id=entry["id"],
-        request_id=asked["id"], proof_id=asked["proofs"][0]["id"], user_id=me["id"],
+        request_id=asked["id"], proof_id=asked["proofs"][0]["id"], user_id=me["id"], photo_id=photo["id"], token=token,
         admin=make_admin(client),
     )  # fmt: skip
 
@@ -164,7 +176,7 @@ def snapshot(client, world) -> list:
 def test_lists_only_contain_own_records(client, world):
     for path in ("classes", "courses", "exams", "assignments", "appeals", "notices", "quick-tests"):
         assert client.get(f"/api/{path}", headers=world["other_teacher"]).json() == {"items": [], "total": 0}, path
-    for path in ("classes", "assignments", "appeals", "notices", "review"):
+    for path in ("classes", "assignments", "appeals", "notices", "review", "practice"):
         assert client.get(f"/api/{path}", headers=world["other_student"]).json() == {"items": [], "total": 0}, path
 
 
@@ -185,3 +197,19 @@ def test_quick_room_without_a_ticket_shows_nothing(client, world):
             continue
         for who in ({}, world["student"], world["other_teacher"]):
             assert call(client, world | {"question_id": 1}, method, path, who).status_code in (404, 409), f"{method} {path}"
+
+
+def test_photo_ticket_is_the_only_key(client, world):
+    """Không có vé, hoặc vé sai chữ ký, thì đăng nhập bằng tài khoản nào cũng không mở được. Bài đã nộp thì vé đúng cũng hết tác dụng."""
+    assert len(BY_LINK) == 5
+    place = world | {"question_id": int(world["token"].split("-")[1])}
+    for method, path in BY_LINK:
+        forged = {"Cookie": f"exam_photos={world['token'][:-1]}~"}
+        for who in ({}, world["student"], world["teacher"], world["admin"], forged, world["student"] | forged):
+            body = {"json": {"token": world["token"][:-1] + "~"}} if path == "/api/photo-links" else None
+            response = client.post(path, headers=who, **body) if body else call(client, place, method, path, who)
+            assert response.status_code == 404, f"{method} {path}"
+        if path == "/api/photo-links":
+            assert client.post(path, json={"token": world["token"]}).status_code == 409
+        else:
+            assert call(client, place, method, path, {"Cookie": f"exam_photos={world['token']}"}).status_code == 409, f"{method} {path}"

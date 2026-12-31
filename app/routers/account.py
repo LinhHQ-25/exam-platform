@@ -20,12 +20,15 @@ from app.models import (
     Course,
     EmailCode,
     PasswordReset,
+    PracticeRecord,
+    Question,
     QuickTest,
     SecondFactor,
     TeacherRequest,
     User,
     UserSession,
 )
+from app.routers.attempts import NEUTRAL_EVENTS
 from app.schemas import (
     CloseAccountIn,
     ConfirmCodeIn,
@@ -244,9 +247,18 @@ def my_data(user: User = Depends(get_current_user), db: Session = Depends(get_db
                 "bat_dau": moment(attempt.started_at),
                 "nop_luc": moment(attempt.submitted_at),
                 "diem_thang_10": str(value) if value is not None else None,
-                "so_lan_canh_bao": len(attempt.events),
+                "so_lan_canh_bao": sum(event.kind not in NEUTRAL_EVENTS for event in attempt.events),
+                "so_anh_bai_viet_tay": sum(answer.photo_count for answer in attempt.answers),
             }
         )
+    studied = db.execute(
+        select(Course.name, func.count(), func.count().filter(PracticeRecord.last_right.is_(True)), func.sum(PracticeRecord.seen))
+        .join(Question, Question.id == PracticeRecord.question_id)
+        .join(Course, Course.id == Question.course_id)
+        .where(PracticeRecord.student_id == user.id)
+        .group_by(Course.id, Course.name)
+        .order_by(Course.name)
+    )
     requests = db.scalars(select(TeacherRequest).where(TeacherRequest.user_id == user.id).order_by(TeacherRequest.id))
     data = {
         "xuat_luc": moment(now()),
@@ -264,6 +276,7 @@ def my_data(user: User = Depends(get_current_user), db: Session = Depends(get_db
         ],
         "lop_dang_hoc": [{"ten": name, "vao_luc": moment(joined)} for name, joined in classes],
         "bai_da_lam": attempts,
+        "on_tap": [{"hoc_phan": name, "so_cau": total, "lan_cuoi_dung": right, "so_luot": seen} for name, total, right, seen in studied],
         "lop_phu_trach": list(db.scalars(select(Classroom.name).where(Classroom.teacher_id == user.id))),
         "hoc_phan": list(db.scalars(select(Course.name).where(Course.teacher_id == user.id))),
         "bai_kiem_tra_nhanh": list(db.scalars(select(QuickTest.title).where(QuickTest.owner_id == user.id))),
@@ -301,6 +314,7 @@ def close_account(
     if kept:
         for model in (UserSession, PasswordReset, EmailCode, SecondFactor):
             db.execute(delete(model).where(model.user_id == user_id))
+        db.execute(delete(PracticeRecord).where(PracticeRecord.student_id == user_id))
         user.email = f"da-dong-{user_id}@khong-dung.invalid"
         user.email_verified_at = None
         user.password_hash = hash_password(secrets.token_urlsafe(32))

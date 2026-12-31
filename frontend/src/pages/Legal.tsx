@@ -5,7 +5,7 @@ import { siteApi } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 
-const UPDATED = "26 tháng 12, 2026";
+const UPDATED = "31 tháng 12, 2026";
 
 function Contact() {
   const { data } = useLoad(() => siteApi.info());
@@ -44,7 +44,7 @@ export function PrivacyPage() {
               <td>Tới khi bạn đóng tài khoản</td>
             </tr>
             <tr>
-              <td>Bài làm, điểm, nhận xét, phúc khảo</td>
+              <td>Bài làm (gồm cả ảnh chụp bài viết tay), điểm, nhận xét, phúc khảo</td>
               <td>Chấm điểm và tra cứu lại</td>
               <td>Tới khi giảng viên xoá lớp</td>
             </tr>
@@ -52,6 +52,11 @@ export function PrivacyPage() {
               <td>Sự kiện khi thi có giám sát, ví dụ “rời trang 12 giây”</td>
               <td>Để giảng viên xem lại bài làm</td>
               <td>Cùng với bài làm</td>
+            </tr>
+            <tr>
+              <td>Tiến độ ôn tập: câu nào đã ôn, đúng hay sai</td>
+              <td>Để bạn ôn lại câu còn sai</td>
+              <td>Tới khi bạn đóng tài khoản</td>
             </tr>
             <tr>
               <td>Thiết bị đang đăng nhập: loại trình duyệt, địa chỉ IP</td>
@@ -88,6 +93,7 @@ export function PrivacyPage() {
         <h2>Ai xem được</h2>
         <ul>
           <li>Giảng viên phụ trách lớp xem được họ tên, mã số, email và bài làm của sinh viên trong lớp đó.</li>
+          <li>Về việc ôn tập, giảng viên chỉ thấy số liệu chung như có bao nhiêu người đã ôn, câu nào nhiều người sai; không thấy ai sai câu nào.</li>
           <li>Bạn cùng lớp chỉ thấy họ tên của nhau.</li>
           <li>Quản trị viên xem được thông tin tài khoản và nhật ký, không xem được đề, bài làm hay điểm của lớp nào.</li>
         </ul>
@@ -96,13 +102,13 @@ export function PrivacyPage() {
         <h2>Dữ liệu gửi ra ngoài</h2>
         <ul>
           <li>Thư chứa mã xác nhận đi qua nhà cung cấp email.</li>
-          <li>Khi trang có bật AI, câu hỏi, barem, đoạn tài liệu liên quan và bài tự luận được gửi tới dịch vụ AI để gợi ý điểm. Họ tên, email và mã số không gửi kèm.</li>
+          <li>Khi trang có bật AI, câu hỏi, barem, đoạn tài liệu liên quan và bài tự luận, kể cả ảnh bài viết tay, được gửi tới dịch vụ AI để gợi ý điểm. Họ tên, email và mã số không gửi kèm; đừng viết tên lên trang giấy nếu bạn không muốn tên đi cùng ảnh.</li>
           <li>Trang không có quảng cáo, không nhúng mã theo dõi và không bán dữ liệu cho ai.</li>
         </ul>
       </section>
       <section>
         <h2>Cookie</h2>
-        <p>Chỉ có cookie cần thiết: một để giữ đăng nhập, một để giữ chỗ trong phòng kiểm tra nhanh. Trình duyệt còn giữ tạm câu trả lời chưa gửi được khi mất mạng.</p>
+        <p>Chỉ có cookie cần thiết: một để giữ đăng nhập, một để giữ chỗ trong phòng kiểm tra nhanh, một để điện thoại gửi ảnh bài viết tay (tự hết hạn sau 15 phút). Trình duyệt còn giữ tạm câu trả lời chưa gửi được khi mất mạng.</p>
       </section>
       <section>
         <h2>Quyền của bạn</h2>

@@ -1,7 +1,7 @@
 {
  "name": "D-FINE-N giám sát phòng thi",
- "version": "gốc",
- "trained": false,
+ "version": "2026-12-31 00:50",
+ "trained": true,
  "input": 416,
  "classes": [
   "person",
@@ -9,9 +9,9 @@
   "book"
  ],
  "thresholds": {
-  "person": 0.5,
-  "phone": 0.5,
-  "book": 0.55
+  "person": 0.625,
+  "phone": 0.625,
+  "book": 0.624
  },
  "min_area": {
   "person": 0.04,
@@ -19,8 +19,141 @@
   "book": 0.015
  },
  "bytes": 15381498,
- "sha256": "36fe363a52e412f99c03bd843e794fd5f970d2d15bab381effd48bee910ee121",
- "data": null,
- "metrics": null,
+ "sha256": "cb324ad5032dec33ac5abfa13d3a46e490a21a215a74b56c99b513fda5a11cb9",
+ "data": {
+  "source": "COCO 2017",
+  "train": 11767,
+  "select": 904,
+  "test": 904
+ },
+ "best_epoch": 11,
+ "metrics": {
+  "before": {
+   "thresholds": {
+    "person": 0.5503,
+    "phone": 0.4722,
+    "book": 0.4554
+   },
+   "webcam": {
+    "ap": {
+     "map": 0.2484,
+     "ap50_person": 0.7885,
+     "ap50_phone": 0.4142,
+     "ap50_book": 0.1505
+    },
+    "frames": {
+     "person": {
+      "caught": 0.7537,
+      "false_alarm": 0.0078,
+      "positives": 203,
+      "negatives": 637
+     },
+     "phone": {
+      "caught": 0.597,
+      "false_alarm": 0.005,
+      "positives": 67,
+      "negatives": 805
+     },
+     "book": {
+      "caught": 0.4048,
+      "false_alarm": 0.0101,
+      "positives": 42,
+      "negatives": 795
+     }
+    }
+   },
+   "clean": {
+    "ap": {
+     "map": 0.2755,
+     "ap50_person": 0.8439,
+     "ap50_phone": 0.4767,
+     "ap50_book": 0.1688
+    },
+    "frames": {
+     "person": {
+      "caught": 0.8325,
+      "false_alarm": 0.0094,
+      "positives": 203,
+      "negatives": 637
+     },
+     "phone": {
+      "caught": 0.7164,
+      "false_alarm": 0.0099,
+      "positives": 67,
+      "negatives": 805
+     },
+     "book": {
+      "caught": 0.5714,
+      "false_alarm": 0.0113,
+      "positives": 42,
+      "negatives": 795
+     }
+    }
+   }
+  },
+  "after": {
+   "thresholds": {
+    "person": 0.6254,
+    "phone": 0.6254,
+    "book": 0.6237
+   },
+   "webcam": {
+    "ap": {
+     "map": 0.3365,
+     "ap50_person": 0.8408,
+     "ap50_phone": 0.4631,
+     "ap50_book": 0.1658
+    },
+    "frames": {
+     "person": {
+      "caught": 0.8177,
+      "false_alarm": 0.011,
+      "positives": 203,
+      "negatives": 637
+     },
+     "phone": {
+      "caught": 0.6119,
+      "false_alarm": 0.0137,
+      "positives": 67,
+      "negatives": 805
+     },
+     "book": {
+      "caught": 0.4762,
+      "false_alarm": 0.0113,
+      "positives": 42,
+      "negatives": 795
+     }
+    }
+   },
+   "clean": {
+    "ap": {
+     "map": 0.3733,
+     "ap50_person": 0.8757,
+     "ap50_phone": 0.5275,
+     "ap50_book": 0.1932
+    },
+    "frames": {
+     "person": {
+      "caught": 0.8719,
+      "false_alarm": 0.0078,
+      "positives": 203,
+      "negatives": 637
+     },
+     "phone": {
+      "caught": 0.6567,
+      "false_alarm": 0.0124,
+      "positives": 67,
+      "negatives": 805
+     },
+     "book": {
+      "caught": 0.5714,
+      "false_alarm": 0.0176,
+      "positives": 42,
+      "negatives": 795
+     }
+    }
+   }
+  }
+ },
  "own_photos": {}
 }

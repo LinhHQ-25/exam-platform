@@ -1,7 +1,7 @@
 """Xác nhận email, xác thực hai lớp, dữ liệu cá nhân và đóng tài khoản."""
 
 from app import totp
-from app.models import Attempt, SecondFactor, User
+from app.models import Attempt, PracticeRecord, SecondFactor, User
 from tests.test_exam_flow import assign, setup  # noqa: F401
 from tests.test_public import ask, confirmed, outbox, renew  # noqa: F401
 from tests.test_security import PASSWORD, login, register
@@ -133,19 +133,29 @@ def test_tutor_can_use_a_teacher_code_later(client, make_user):
     assert client.post("/api/courses", json={"name": "Toán rời rạc"}, headers=tutor).status_code == 201
 
 
+def practise(client, s) -> None:
+    course = s["course"]["id"]
+    client.put(f"/api/courses/{course}/practice", json={"open": True}, headers=s["teacher"])
+    picked = {"question_id": s["single"]["id"], "choice_ids": [s["single"]["choices"][1]["id"]]}
+    assert client.post(f"/api/practice/{course}/answers", json=picked, headers=s["student"]).status_code == 200
+
+
 def test_own_data_can_be_downloaded(client, setup):  # noqa: F811
     s = setup
+    practise(client, s)
     assignment = assign(client, s, show_result="never")
     attempt = client.post(f"/api/assignments/{assignment['id']}/start", headers=s["student"]).json()
     client.post(f"/api/attempts/{attempt['id']}/submit", headers=s["student"])
     data = client.get("/api/account/data", headers=s["student"]).json()
     assert data["tai_khoan"]["ho_ten"] == "Hồ Quang Linh" and len(data["lop_dang_hoc"]) == 1
     assert data["bai_da_lam"][0]["nop_luc"] and data["bai_da_lam"][0]["diem_thang_10"] is None  # điểm chưa công bố vẫn kín
+    assert data["on_tap"] == [{"hoc_phan": "Cơ sở dữ liệu", "so_cau": 1, "lan_cuoi_dung": 0, "so_luot": 1}]
     assert "password" not in str(data) and "$argon2" not in str(data)
 
 
 def test_closing_an_account_keeps_only_the_gradebook(client, setup):  # noqa: F811
     s = setup
+    practise(client, s)
     url = "/api/account/close"
     assert client.post(url, json={"password": "matkhau-thu-123"}, headers=s["teacher"]).status_code == 409  # còn lớp phụ trách
     assignment = assign(client, s)
@@ -157,6 +167,8 @@ def test_closing_an_account_keeps_only_the_gradebook(client, setup):  # noqa: F8
     assert login(client, "sv@example.com", "matkhau-thu-123").status_code == 401
     row = client.get(f"/api/assignments/{assignment['id']}/attempts", headers=s["teacher"]).json()["items"][0]
     assert row["full_name"] == "Hồ Quang Linh" and "sv@example.com" not in row["email"]
+    with client.session_factory() as db:
+        assert db.query(PracticeRecord).count() == 0
 
 
 def test_unused_accounts_disappear_completely(client, make_user):

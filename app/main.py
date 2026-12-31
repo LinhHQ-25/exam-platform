@@ -28,7 +28,9 @@ from app.routers import (
     join,
     live,
     notices,
+    photos,
     pictures,
+    practice,
     questions,
     quick,
     review,
@@ -74,7 +76,7 @@ app = FastAPI(
 app.add_middleware(SecurityMiddleware)
 api.install(app)
 ROUTERS = (
-    auth, account, teacher_requests, admin, site, pictures, classes, courses, questions, exams, assignments, attempts, appeals, integrity, documents, review,
+    auth, account, teacher_requests, admin, site, pictures, classes, courses, questions, exams, assignments, attempts, photos, appeals, integrity, documents, review, practice,
     quick, join, notices, live,
 )  # fmt: skip
 for module in ROUTERS:

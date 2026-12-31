@@ -182,6 +182,8 @@ def pick_questions(
     shortages: list[str] = []
     for rule in data.rules:
         conditions = [Question.course_id == course_id, Question.archived.is_(False)]
+        if not data.with_practice:
+            conditions.append(Question.practice.is_(False))
         if rule.chapter:
             conditions.append(Question.chapter == rule.chapter)
         if rule.difficulty:

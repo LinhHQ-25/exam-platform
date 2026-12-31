@@ -1,20 +1,19 @@
-import { Camera, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { errorText } from "../api";
 import { stateBadge } from "../components/AssignmentList";
 import Button from "../components/Button";
+import CameraView from "../components/CameraView";
 import PageLoading from "../components/PageLoading";
-import { assignmentsApi, dateTime, points, relative, SHOW_RESULT_LABEL } from "../lms";
+import { assignmentsApi, dateTime, points, practiceApi, relative, SHOW_RESULT_LABEL } from "../lms";
 import { modelInfo, ObjectWatcher, type ObjectState } from "../objects";
-import type { ObjectClass, Seen } from "../objectRules";
-import { openCamera } from "../proctor";
+import type { Seen } from "../objectRules";
+import { keepPlaying, openCamera } from "../proctor";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLoad } from "../useLoad";
 import PageProblem from "../components/PageProblem";
-
-const SEEN_LABEL: Record<ObjectClass, string> = { person: "Người", phone: "Điện thoại", book: "Sách vở" };
 
 function CameraCheck({ openBook, onReady }: { openBook: boolean; onReady: (ok: boolean) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -25,7 +24,6 @@ function CameraCheck({ openBook, onReady }: { openBook: boolean; onReady: (ok: b
   const [objects, setObjects] = useState<ObjectState>("off");
   const [seen, setSeen] = useState<Seen[]>([]);
   const [installed, setInstalled] = useState(false);
-  const [ratio, setRatio] = useState(4 / 3);
 
   useEffect(() => {
     void modelInfo().then((info) => setInstalled(info !== null));
@@ -40,7 +38,10 @@ function CameraCheck({ openBook, onReady }: { openBook: boolean; onReady: (ok: b
     try {
       const stream = await openCamera();
       streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        keepPlaying(videoRef.current);
+      }
       setState("ok");
       onReady(true);
       if (installed && videoRef.current) {
@@ -56,31 +57,7 @@ function CameraCheck({ openBook, onReady }: { openBook: boolean; onReady: (ok: b
 
   return (
     <div className="camera-check">
-      <div className="camera-frame" style={{ aspectRatio: ratio }}>
-        <video
-          ref={videoRef}
-          onLoadedMetadata={(event) => setRatio(event.currentTarget.videoWidth / event.currentTarget.videoHeight || 4 / 3)}
-          autoPlay
-          playsInline
-          muted
-          aria-label="Hình từ camera của bạn" />
-        {objects === "on" &&
-          seen.map((item, index) => (
-            // Hình được lật như soi gương nên khung cũng lật theo.
-            <span
-              key={index}
-              className={`camera-box camera-box-${item.kind}`}
-              style={{ left: `${(1 - item.x - item.w) * 100}%`, top: `${item.y * 100}%`, width: `${item.w * 100}%`, height: `${item.h * 100}%` }}
-            >
-              <b>{SEEN_LABEL[item.kind]}</b>
-            </span>
-          ))}
-        {state !== "ok" && (
-          <span className="camera-placeholder">
-            <Camera className="ic" aria-hidden="true" />
-          </span>
-        )}
-      </div>
+      <CameraView videoRef={videoRef} on={state === "ok"} seen={objects === "on" ? seen : []} />
       <div>
         <p className="camera-title">Kiểm tra camera</p>
         <p>
@@ -114,6 +91,12 @@ export default function AssignmentIntroPage() {
   const assignmentId = Number(id);
   const navigate = useNavigate();
   const { data, error, loading, reload } = useLoad(() => assignmentsApi.get(assignmentId), [assignmentId]);
+  // Chưa tới giờ thi thì chỉ đường sang kho ôn tập của học phần, nếu giảng viên có mở.
+  const revising = data?.state === "upcoming" ? data.course_id : null;
+  const { data: pool } = useLoad(
+    async () => (revising ? ((await practiceApi.courses()).find((course) => course.course_id === revising) ?? null) : null),
+    [revising],
+  );
   const [cameraChecked, setCameraChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -140,6 +123,7 @@ export default function AssignmentIntroPage() {
   }
 
   // Đang làm dở mà giảng viên đóng bài sớm, hoặc bài được mở lại, thì vẫn vào làm tiếp được.
+  const handwriting = data.allow_photos && data.essay_count > 0;
   const canStart = data.my_status === "in_progress" || (data.state === "open" && data.my_status === "not_started");
 
   return (
@@ -177,11 +161,12 @@ export default function AssignmentIntroPage() {
         <ul className="check-list">
           <li>Bạn có một lượt làm. Đóng trang giữa chừng thì đồng hồ vẫn chạy, vào lại làm tiếp được.</li>
           <li>Câu trả lời tự lưu sau mỗi lần chọn. Hết giờ thì bài tự nộp.</li>
+          {handwriting && <li>Câu tự luận nộp được bằng ảnh chụp bài viết tay. Chuẩn bị giấy, bút và điện thoại để chụp.</li>}
           <li>Xem điểm và đáp án: {SHOW_RESULT_LABEL[data.show_result].toLowerCase()}.</li>
         </ul>
       </section>
 
-      {data.proctoring && canStart && <CameraCheck openBook={data.open_book} onReady={() => setCameraChecked(true)} />}
+      {data.proctoring && canStart && <CameraCheck openBook={data.open_book || handwriting} onReady={() => setCameraChecked(true)} />}
       </div>
       <aside className="intro-aside panel">
         <p className="intro-aside-label">
@@ -232,7 +217,14 @@ export default function AssignmentIntroPage() {
             {data.proctoring && !cameraChecked && <p className="filter-hint">Kiểm tra camera trước khi bắt đầu.</p>}
           </>
         ) : data.state === "upcoming" ? (
-          <p className="intro-wait">Bài mở lúc {dateTime(data.opens_at)}. Quay lại trang này khi tới giờ.</p>
+          <>
+            <p className="intro-wait">Bài mở lúc {dateTime(data.opens_at)}. Quay lại trang này khi tới giờ.</p>
+            {pool && (
+              <Link className="btn btn-secondary btn-large" to={`/on-tap/hoc-phan/${pool.course_id}`}>
+                Ôn trước {pool.total} câu của học phần
+              </Link>
+            )}
+          </>
         ) : (
           <p className="intro-wait">Bài đã đóng, bạn chưa làm bài này.</p>
         )}

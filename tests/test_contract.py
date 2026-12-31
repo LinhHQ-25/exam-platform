@@ -13,6 +13,7 @@ OPERATIONS = [
 FILES = {
     "/api/questions/import-template", "/api/assignments/{assignment_id}/export", "/api/quick-tests/{test_id}/export",
     "/api/teacher-requests/{request_id}/proofs/{proof_id}", "/api/account/data", "/api/pictures/{picture_id}",
+    "/api/attempts/{attempt_id}/photos/{photo_id}", "/api/photo-links/{attempt_id}/{question_id}/photos/{photo_id}",
 }  # fmt: skip
 PROBLEM = {"type", "title", "status", "detail", "code", "errors", "request_id"}
 

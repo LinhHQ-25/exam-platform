@@ -121,6 +121,7 @@ codes_by_ip = SharedWindow("ma-thu-ip", limit=150, seconds=60 * 60)
 code_failures = SharedWindow("ma-thu-sai", limit=100, seconds=60 * 60)
 second_factor_failures = SharedWindow("ma-hai-lop", limit=10, seconds=60 * 60)
 pictures = SharedWindow("tai-hinh", limit=400, seconds=60 * 60)
+photos_sent = SharedWindow("anh-bai-lam", limit=150, seconds=60 * 60)  # đếm theo bài làm, gộp cả máy tính lẫn điện thoại
 sample_by_ip = SharedWindow("lam-thu", limit=200, seconds=60 * 60)
 join_failures = SharedWindow("ma-lop", limit=15, seconds=10 * 60)
 teacher_requests = SharedWindow("xin-duyet", limit=6, seconds=24 * 60 * 60)

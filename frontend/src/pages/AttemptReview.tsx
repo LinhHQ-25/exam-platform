@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Check, X } from "lucide-react";
+import { AlertTriangle, Bot, Camera, Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { AppealResolve } from "../components/AppealBox";
 import Avatar from "../components/Avatar";
 import Button from "../components/Button";
 import PageLoading from "../components/PageLoading";
+import { PhotoReader } from "../components/PhotoViewer";
 import {
   assignmentsApi,
   attemptsApi,
@@ -14,6 +15,8 @@ import {
   documentsApi,
   EVENT_LABEL,
   LETTERS,
+  NEUTRAL_EVENTS,
+  photosApi,
   points,
   type AttemptReview,
   type HistoryEntry,
@@ -162,6 +165,7 @@ function AnswerBlock({
   onChange: (review: AttemptReview) => void;
 }) {
   const status = STATUS[answer.grade_status];
+  const done = answer.text.trim() !== "" || answer.photos.length > 0;
   const full = answer.earned !== null && Number(answer.earned) === Number(answer.points);
   return (
     <li className={`review-block review-${answer.kind}`} id={`cau-${answer.position}`}>
@@ -177,13 +181,26 @@ function AnswerBlock({
       </p>
       <Figures images={answer.images} label={`câu ${answer.position}`} />
       {answer.kind === "essay" ? (
-        <>
-          <div className="essay-answer">
-            <p className="essay-label">Bài làm của sinh viên</p>
-            {answer.text.trim() ? <p className="essay-text">{answer.text}</p> : <p className="muted">Bỏ trống.</p>}
-          </div>
+        <div className={answer.photos.length ? "essay-grade has-photos" : "essay-grade"}>
+          {answer.photos.length > 0 && <PhotoReader photos={answer.photos} url={(photoId) => photosApi.url(attemptId, photoId)} />}
+          <div className="essay-side">
+          {(answer.text.trim() || !done) && (
+            <div className="essay-answer">
+              <p className="essay-label">{answer.photos.length ? "Phần gõ thêm" : "Bài làm của sinh viên"}</p>
+              {done ? <p className="essay-text">{answer.text}</p> : <p className="muted">Bỏ trống.</p>}
+            </div>
+          )}
+          {answer.transcript && (
+            <details className="rubric" open={answer.grade_status === "needs_review"}>
+              <summary>AI đọc được từ ảnh</summary>
+              <p className="essay-text">
+                <RichText text={answer.transcript} />
+              </p>
+              <p className="filter-hint">AI có thể đọc nhầm chữ viết tay. Đối chiếu với ảnh trước khi duyệt điểm.</p>
+            </details>
+          )}
           {(answer.rubric || answer.explanation) && (
-            <details className="rubric">
+            <details className="rubric" open={answer.photos.length > 0}>
               <summary>Barem và đáp án gợi ý</summary>
               {answer.rubric && (
                 <p>
@@ -199,8 +216,9 @@ function AnswerBlock({
               )}
             </details>
           )}
-          {answer.text.trim() && answer.appeal?.status !== "open" && <EssayGrader key={`${answer.grade_status}-${answer.ai_points}-${answer.earned}`} attemptId={attemptId} answer={answer} aiEnabled={aiEnabled} onChange={onChange} />}
-        </>
+          {done && answer.appeal?.status !== "open" && <EssayGrader key={`${answer.grade_status}-${answer.ai_points}-${answer.earned}`} attemptId={attemptId} answer={answer} aiEnabled={aiEnabled} onChange={onChange} />}
+          </div>
+        </div>
       ) : (
         <ol className="q-choices q-choices-review">
           {answer.choices.map((choice, index) => {
@@ -274,6 +292,22 @@ export default function AttemptReviewPage() {
   // Còn câu chờ duyệt thì chỉ hiện phần phải chấm; câu trắc nghiệm máy đã chấm xong.
   const essayOnly = view === null ? pending > 0 && !window.location.hash : view === "essay";
   const shown = essayOnly ? essays : data.answers;
+  // Cột bên chỉ hiện khi có thứ để xem; không thì phần chấm dùng hết bề ngang.
+  const hasSide = !essayOnly || data.events.length > 0 || (history?.length ?? 0) > 0;
+  const neighbours = here >= 0 && inClass.length > 1 && (
+    <>
+      {inClass[here - 1] && (
+        <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here - 1].attempt_id}`}>
+          Bài trước
+        </Link>
+      )}
+      {inClass[here + 1] && (
+        <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here + 1].attempt_id}`}>
+          Bài sau
+        </Link>
+      )}
+    </>
+  );
 
   return (
     <div className="page page-wide">
@@ -301,6 +335,11 @@ export default function AttemptReviewPage() {
           <span>/ {points(data.total_points)} điểm</span>
           {pending > 0 && <small className="pending-tag">{pending} câu chờ duyệt</small>}
         </div>
+        {neighbours && (
+          <nav className="next-student is-top" aria-label="Bài khác trong lớp">
+            {neighbours}
+          </nav>
+        )}
       </header>
 
       {nextPending && pending === 0 && (
@@ -323,7 +362,7 @@ export default function AttemptReviewPage() {
         </div>
       )}
 
-      <div className="attempt-layout">
+      <div className={hasSide ? "attempt-layout" : "attempt-layout is-alone"}>
         <ol className="review-blocks">
           {shown.map((answer) => (
             <AnswerBlock key={answer.question_id} attemptId={attemptId} answer={answer} aiEnabled={ai?.enabled ?? false} onChange={setData} />
@@ -358,7 +397,7 @@ export default function AttemptReviewPage() {
               <ol className="event-feed">
                 {data.events.map((event, index) => (
                   <li key={index}>
-                    <AlertTriangle className="ic ic-small" aria-hidden="true" />
+                    {NEUTRAL_EVENTS.has(event.kind) ? <Camera className="ic ic-small ic-quiet" aria-hidden="true" /> : <AlertTriangle className="ic ic-small" aria-hidden="true" />}
                     <span>
                       {EVENT_LABEL[event.kind]}
                       {event.detail ? `: ${event.detail}` : ""}
@@ -386,18 +425,9 @@ export default function AttemptReviewPage() {
               </ol>
             </section>
           )}
-          {here >= 0 && inClass.length > 1 && (
-            <nav className="next-student" aria-label="Bài khác trong lớp">
-              {inClass[here - 1] && (
-                <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here - 1].attempt_id}`}>
-                  Bài trước
-                </Link>
-              )}
-              {inClass[here + 1] && (
-                <Link className="btn btn-secondary" to={`/bai-lam/${inClass[here + 1].attempt_id}`}>
-                  Bài sau
-                </Link>
-              )}
+          {neighbours && (
+            <nav className="next-student is-end" aria-label="Bài khác trong lớp, cuối trang">
+              {neighbours}
             </nav>
           )}
         </aside>

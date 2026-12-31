@@ -29,7 +29,7 @@ from app.listing import ExamTotals, MyScore, Progress, TeacherFigures, exam_tota
 from app.models import Assignment, Attempt, ClassMember, Classroom, Exam, User, UserSession
 from app.realtime import hub
 from app.schemas import AssignmentIn, AssignmentOut, AssignmentStats, AssignmentUpdate, AttemptOut, CloseIn, RosterRow
-from app.routers.attempts import attempt_payload
+from app.routers.attempts import NEUTRAL_EVENTS, attempt_payload
 from app.security import get_current_session, get_current_user, require_role
 from app.stats import assignment_stats
 from app.timeutil import aware, now
@@ -45,6 +45,7 @@ def base(assignment: Assignment, totals: ExamTotals) -> dict:
         exam_id=assignment.exam_id,
         class_id=assignment.class_id,
         class_name=assignment.classroom.name,
+        course_id=assignment.exam.course_id,
         course_name=assignment.exam.course.name,
         title=assignment.title,
         description=assignment.exam.description,
@@ -57,8 +58,10 @@ def base(assignment: Assignment, totals: ExamTotals) -> dict:
         proctoring=assignment.proctoring,
         open_book=assignment.open_book,
         allow_review=assignment.allow_review,
+        allow_photos=assignment.allow_photos,
         appeal_days=assignment.appeal_days,
         question_count=totals.questions,
+        essay_count=totals.essays,
         total_points=totals.points,
         state=state_of(assignment),
     )
@@ -338,7 +341,8 @@ def roster(db: Session, assignment: Assignment) -> list[RosterRow]:
                 )
             )
             continue
-        answered = sum(bool(answer.choice_ids) or bool((answer.text or "").strip()) for answer in attempt.answers)
+        answered = sum(not answer.is_empty for answer in attempt.answers)
+        warnings = [event.kind for event in attempt.events if event.kind not in NEUTRAL_EVENTS]
         rows.append(
             RosterRow(
                 student_id=student.id,
@@ -356,8 +360,8 @@ def roster(db: Session, assignment: Assignment) -> list[RosterRow]:
                 score=attempt.score,
                 score10=score10(attempt.score, total),
                 pending=pending_count(attempt),
-                event_count=len(attempt.events),
-                last_event=attempt.events[-1].kind if attempt.events else None,
+                event_count=len(warnings),
+                last_event=warnings[-1] if warnings else None,
             )
         )
     return sorted(rows, key=lambda row: row.full_name.split()[-1:] + [row.full_name])

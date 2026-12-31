@@ -31,6 +31,7 @@ import { HOME } from "./workspace";
 const AssignmentMonitorPage = lazy(() => import("./pages/AssignmentMonitor"));
 const AssignmentStatsPage = lazy(() => import("./pages/AssignmentStats"));
 const AttemptReviewPage = lazy(() => import("./pages/AttemptReview"));
+const CameraTrialPage = lazy(() => import("./pages/CameraTrial"));
 const CompareAttemptsPage = lazy(() => import("./pages/CompareAttempts"));
 const CourseDetailPage = lazy(() => import("./pages/CourseDetail"));
 const EditExamPage = lazy(() => import("./pages/ExamBuilder").then((page) => ({ default: page.EditExamPage })));
@@ -38,6 +39,9 @@ const NewExamPage = lazy(() => import("./pages/ExamBuilder").then((page) => ({ d
 const IntegrityPage = lazy(() => import("./pages/Integrity"));
 const DemoPracticePage = lazy(() => import("./pages/Practice").then((page) => ({ default: page.DemoPracticePage })));
 const ReviewPracticePage = lazy(() => import("./pages/Practice").then((page) => ({ default: page.ReviewPracticePage })));
+const PoolPracticePage = lazy(() => import("./pages/Practice").then((page) => ({ default: page.PoolPracticePage })));
+const PhotoUploadPage = lazy(() => import("./pages/PhotoUpload"));
+const PracticeCoursePage = lazy(() => import("./pages/PracticeCourse"));
 const JoinRoomPage = lazy(() => import("./pages/JoinRoom"));
 const QuickTestPage = lazy(() => import("./pages/QuickTest"));
 const QuickTestsPage = lazy(() => import("./pages/QuickTests"));
@@ -103,6 +107,8 @@ export default function App() {
       <Route path="/thi-thu/:id/:mode" element={<DemoPracticePage />} />
       <Route path="/vao-thi" element={<JoinRoomPage />} />
       <Route path="/vao-thi/:code" element={<JoinRoomPage />} />
+      <Route path="/chup-bai" element={<PhotoUploadPage />} />
+      <Route path="/chup-bai/:attempt/:question" element={<PhotoUploadPage />} />
       <Route path="/dang-nhap" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/dang-ky" element={<GuestOnly><RegisterPage /></GuestOnly>} />
 
@@ -110,6 +116,7 @@ export default function App() {
       <Route path="/dat-lai-mat-khau" element={<ResetPasswordPage />} />
 
       <Route path="/lam-bai/:id" element={student(<TakeExamPage />)} />
+      <Route path="/on-tap/hoc-phan/:id/lam" element={student(<PoolPracticePage />)} />
       <Route path="/on-tap/:id/:mode" element={student(<ReviewPracticePage />)} />
 
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
@@ -131,6 +138,8 @@ export default function App() {
         <Route path="/bai-giao/:id/doi-chieu/:first/:second" element={teacher(<CompareAttemptsPage />)} />
         <Route path="/bai-lam/:id" element={teacher(<AttemptReviewPage />)} />
 
+        <Route path="/thu-giam-sat" element={teacher(<CameraTrialPage />)} />
+
         <Route path="/kiem-tra-nhanh" element={host(<QuickTestsPage />)} />
         <Route path="/kiem-tra-nhanh/:id" element={host(<QuickTestPage />)} />
         <Route path="/duyet-giang-vien" element={admin(<TeacherRequestsPage />)} />
@@ -141,6 +150,7 @@ export default function App() {
         <Route path="/bai-tap/:id" element={student(<AssignmentIntroPage />)} />
         <Route path="/ket-qua/:id" element={student(<ResultPage />)} />
         <Route path="/on-tap" element={student(<ReviewSetsPage />)} />
+        <Route path="/on-tap/hoc-phan/:id" element={student(<PracticeCoursePage />)} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

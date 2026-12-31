@@ -75,7 +75,8 @@ def site(tmp_path_factory) -> str:
 @pytest.fixture(scope="session")
 def browser() -> Browser:
     with sync_playwright() as play:
-        chromium = play.chromium.launch()
+        # Camera giả: hình luôn chuyển động, và trình duyệt không hỏi quyền.
+        chromium = play.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
         yield chromium
         chromium.close()
 
@@ -217,3 +218,133 @@ def test_course_exam_from_class_to_result(open_page, site):
 
     row = teacher.get_by_role("row", name=re.compile("Lê Gia Huy"))
     expect(row.locator(".score")).to_have_text("10")
+
+
+def test_practice_pool_then_handwritten_exam(open_page, site):
+    """Giảng viên mở kho ôn tập, sinh viên ôn và biết đúng sai ngay. Sau đó làm bài viết: quét mã bằng điện thoại, chụp giấy,
+    ảnh hiện trên máy tính; giảng viên xem ảnh và cho điểm."""
+    teacher = open_page()
+    register(teacher, "Lê Quang Vinh", "quangvinh@example.com", "Giảng viên")
+
+    def post(path: str, body: dict) -> dict:
+        reply = teacher.request.post(f"{site}/api{path}", data=body)
+        assert reply.ok, reply.text()
+        return reply.json()
+
+    course = post("/courses", {"name": "Cơ sở dữ liệu", "code": "CSDL"})
+    options = [{"content": "Khoá chính", "is_correct": True}, {"content": "Khoá ngoại", "is_correct": False}]
+    post(
+        f"/courses/{course['id']}/questions",
+        {"kind": "single", "chapter": "Chương 2", "content": "Thuộc tính nào xác định duy nhất mỗi bộ?", "explanation": "Không có hai bộ trùng khoá chính.", "choices": options},
+    )
+    essay = post(f"/courses/{course['id']}/questions", {"kind": "essay", "content": "Trình bày dạng chuẩn 3.", "rubric": "Đủ hai điều kiện."})
+    exam = post(f"/courses/{course['id']}/exams", {"title": "Bài viết", "items": [{"question_id": essay["id"], "points": 10}]})
+    room = post("/classes", {"name": "DHTH02", "course_id": course["id"], "term": 1, "school_year": "2026-2027"})
+
+    student = open_page()
+    register(student, "Phạm Thu Hà", "thuha@example.com", "Sinh viên", "23000002")
+    student.goto(f"/lop-hoc?ma={room['code']}")
+    student.get_by_role("button", name=re.compile("Vào lớp|Tham gia")).first.click()
+    expect(student.get_by_role("main").get_by_text("DHTH02").first).to_be_visible()
+
+    # Ôn tập: chưa mở thì chưa có gì, mở chương nào thì ôn được chương đó.
+    teacher.goto(f"/hoc-phan/{course['id']}?tab=on-tap")
+    teacher.get_by_role("button", name="Mở chương: Chương 2").click()
+    expect(teacher.get_by_text("Mở 1/1 câu", exact=True)).to_be_visible()
+    student.goto("/on-tap")
+    student.get_by_role("link", name="Ôn 10 câu").click()
+    student.locator(".option", has_text="Khoá ngoại").click()
+    student.get_by_role("button", name="Kiểm tra đáp án").click()
+    expect(student.locator(".feedback.is-wrong")).to_contain_text("Không có hai bộ trùng khoá chính.")
+    student.get_by_role("button", name="Xem kết quả").click()
+    student.get_by_role("button", name="Làm lại 1 câu sai").click()
+    student.locator(".option", has_text="Khoá chính").click()
+    student.get_by_role("button", name="Kiểm tra đáp án").click()
+    expect(student.locator(".feedback.is-correct")).to_be_visible()
+
+    # Bài viết tay.
+    now = teacher.evaluate("Date.now()")
+    moment = lambda minutes: teacher.evaluate("at => new Date(at).toISOString()", now + minutes * 60000)  # noqa: E731
+    work = post(
+        "/assignments",
+        {"exam_id": exam["id"], "class_id": room["id"], "opens_at": moment(-5), "closes_at": moment(60), "duration_minutes": 30, "allow_photos": True, "show_result": "after_submit"},
+    )
+    student.goto(f"/bai-tap/{work['id']}")
+    student.get_by_role("button", name="Bắt đầu làm bài").click()
+    with student.expect_response(re.compile("/photo-link$")) as reply:
+        student.get_by_role("button", name="Chụp bằng điện thoại").click()
+    phone = open_page(phone=True)
+    phone.goto(f"/chup-bai#{reply.value.json()['token']}")
+    expect(phone.get_by_role("heading", name="Bài của Hà, câu 1")).to_be_visible()
+    assert "dạng chuẩn 3" not in phone.content()  # ai cầm đường dẫn cũng mở được nên không được lộ đề
+    assert "#" not in phone.url  # mã đã đổi lấy vé, không nằm lại trên thanh địa chỉ
+    phone.locator("input[capture]").set_input_files(ROOT / "app" / "demo" / "bai-viet-tay" / "bai-2.webp")
+    expect(phone.get_by_text("Đã gửi 1 ảnh")).to_be_visible()
+    no_sideways_scroll(phone)
+    expect(student.get_by_text("Đã nhận 1 ảnh")).to_be_visible()  # tự hiện trên máy tính, không phải tải lại trang
+    student.get_by_role("button", name="Xong, làm tiếp").click()
+    student.locator(".question-actions").get_by_role("button", name="Nộp bài").click()
+    student.locator(".modal:visible").get_by_role("button", name="Nộp bài").click()
+    student.wait_for_url(re.compile(r"/ket-qua/\d+"))
+    attempt = student.url.rsplit("/", 1)[-1]
+    phone.reload()
+    expect(phone.get_by_role("heading", name="Bài này đã nộp")).to_be_visible()
+
+    teacher.goto(f"/bai-lam/{attempt}")
+    shown = teacher.locator(".photo-paper img")
+    expect(shown).to_be_visible()
+    assert shown.evaluate("image => image.decode().then(() => image.naturalWidth)") > 500
+    teacher.get_by_label(re.compile("^Điểm")).fill("8,5")
+    teacher.get_by_role("button", name="Lưu điểm").click()
+    expect(teacher.locator(".attempt-score-value")).to_have_text("8,5")
+
+
+def test_camera_keeps_watching_on_a_phone(open_page, site):
+    """Bài có giám sát trên điện thoại: khung camera không che nút nào, và cuộn khuất khung camera thì hình vẫn chạy.
+    Trình duyệt vốn tự dừng hình khi khung bị khuất, lúc đó phần nhận diện nhìn mãi một hình cũ mà không ai biết."""
+    teacher = open_page()
+    register(teacher, "Đỗ Thanh Mai", "thanhmai@example.com", "Giảng viên")
+
+    def post(path: str, body: dict) -> dict:
+        reply = teacher.request.post(f"{site}/api{path}", data=body)
+        assert reply.ok, reply.text()
+        return reply.json()
+
+    def still_moving(page: Page) -> bool:
+        clock = "document.querySelector('video').currentTime"
+        before = page.evaluate(clock)
+        page.wait_for_timeout(1500)
+        return page.evaluate(clock) > before
+
+    course = post("/courses", {"name": "Hệ điều hành"})
+    options = [{"content": f"Phương án {i}", "is_correct": i == 0} for i in range(4)]
+    asked = [post(f"/courses/{course['id']}/questions", {"kind": "single", "content": f"Câu hỏi số {i}?", "choices": options}) for i in range(2)]
+    exam = post(f"/courses/{course['id']}/exams", {"title": "Bài có giám sát", "items": [{"question_id": q["id"], "points": 5} for q in asked]})
+    room = post("/classes", {"name": "DHTH03", "course_id": course["id"], "term": 1, "school_year": "2026-2027"})
+    now = teacher.evaluate("Date.now()")
+    moment = lambda minutes: teacher.evaluate("at => new Date(at).toISOString()", now + minutes * 60000)  # noqa: E731
+    work = post("/assignments", {"exam_id": exam["id"], "class_id": room["id"], "opens_at": moment(-5), "closes_at": moment(60), "duration_minutes": 30, "proctoring": True})
+
+    student = open_page(phone=True)
+    register(student, "Lý Hoàng Nam", "hoangnam@example.com", "Sinh viên", "23000003")
+    student.goto(f"/lop-hoc?ma={room['code']}")
+    student.get_by_role("button", name=re.compile("Vào lớp|Tham gia")).first.click()
+    expect(student.get_by_role("main").get_by_text("DHTH03").first).to_be_visible()
+    student.goto(f"/bai-tap/{work['id']}")
+    student.get_by_role("button", name="Bật camera để kiểm tra").click()
+    expect(student.get_by_text("Camera hoạt động bình thường")).to_be_visible()
+    student.get_by_role("button", name="Bắt đầu làm bài").click()
+    expect(student.get_by_role("banner").get_by_label("Camera giám sát")).to_be_visible()
+    student.locator(".option").first.click()
+    student.get_by_role("button", name="Câu tiếp theo").click(trial=True)  # bấm được, tức là không bị khung camera che
+    no_sideways_scroll(student)
+    assert still_moving(student)
+
+    teacher.set_viewport_size({"width": 390, "height": 700})
+    teacher.goto("/thu-giam-sat")
+    teacher.get_by_role("button", name="Bật camera").click()
+    expect(teacher.get_by_role("button", name="Bắt đầu").first).to_be_enabled(timeout=60000)
+    teacher.get_by_role("button", name="Bắt đầu").last.scroll_into_view_if_needed()
+    teacher.evaluate("scrollTo(0, document.body.scrollHeight)")
+    assert teacher.evaluate("document.querySelector('video').getBoundingClientRect().bottom") < 60  # khung camera đã khuất
+    assert still_moving(teacher)

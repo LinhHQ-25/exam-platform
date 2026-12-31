@@ -199,10 +199,10 @@ def finalize(db: Session, attempt: Attempt, automatic: bool = False) -> None:
     for question_id, item in items.items():
         answer = answers.get(question_id)
         if answer is None:
-            answer = Answer(attempt_id=attempt.id, question_id=question_id, choice_ids=[], text="")
+            answer = Answer(attempt_id=attempt.id, question_id=question_id, choice_ids=[], text="", photo_count=0)
             attempt.answers.append(answer)
         if item.question.kind == "essay":
-            if not (answer.text or "").strip():
+            if answer.is_empty:
                 answer.points = Decimal(0)
                 answer.grade_status = "reviewed"
                 answer.feedback = "Không có bài làm."

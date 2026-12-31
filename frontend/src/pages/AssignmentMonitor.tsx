@@ -52,6 +52,7 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
     proctoring: item.proctoring,
     open_book: item.open_book,
     allow_review: item.allow_review,
+    allow_photos: item.allow_photos,
     appeal_days: String(item.appeal_days),
   });
   const [initial] = useState(values);
@@ -79,6 +80,7 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
           proctoring: values.proctoring,
           open_book: values.open_book,
           allow_review: values.allow_review,
+          allow_photos: values.allow_photos,
           appeal_days: Number(values.appeal_days),
         }),
       );
@@ -151,9 +153,12 @@ function EditDialog({ item, onSaved, onCancel }: { item: Assignment; onSaved: (n
           [
             ["proctoring", "Giám sát bằng camera và ghi lại khi rời trang"],
             ["open_book", "Cho phép dùng tài liệu giấy (không cảnh báo khi thấy sách vở)"],
+            ["allow_photos", "Câu tự luận nộp được bằng ảnh chụp bài viết tay"],
             ["allow_review", "Cho sinh viên ôn lại đề sau khi bài đóng"],
           ] as const
-        ).map(([key, label]) => (
+        )
+          .filter(([key]) => key !== "allow_photos" || item.essay_count > 0)
+          .map(([key, label]) => (
           <label key={key} className="toggle">
             <input type="checkbox" role="switch" checked={values[key]} onChange={(event) => setValues({ ...values, [key]: event.target.checked })} />
             <span className="toggle-track" aria-hidden="true" />

@@ -2,17 +2,20 @@ import { Bookmark, Camera, CloudOff, Loader2, Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api";
-import { LETTERS, points, type ReportedEvent } from "../lms";
+import { LETTERS, points, type AnswerPhoto, type ReportedEvent } from "../lms";
 import { ObjectWatcher, type ObjectState } from "../objects";
 import type { ObjectAlarm } from "../objectRules";
-import { FaceWatcher, openCamera, type FaceState } from "../proctor";
+import { FaceWatcher, keepPlaying, openCamera, type FaceState } from "../proctor";
 import { useDocumentTitle } from "../useDocumentTitle";
 import Button from "./Button";
 import Modal from "./Modal";
+import PhotoAnswer, { type PhoneLink } from "./PhotoAnswer";
 import Wordmark from "./Wordmark";
 import Figures from "./Figures";
 import RichText from "./RichText";
 import { useServerClock } from "../useClock";
+import { useMediaQuery } from "../useMediaQuery";
+import { usePhotoPages, type PhotoTarget } from "../usePhotoPages";
 
 export interface Draft {
   choice_ids: number[];
@@ -39,6 +42,7 @@ export interface RunnerPaper {
   open_book: boolean;
   questions: RunnerQuestion[];
   answers: { question_id: number; choice_ids: number[]; text: string }[];
+  photos?: AnswerPhoto[];
 }
 
 /** Cách bài làm nói chuyện với máy chủ. Bài của lớp học phần và bài kiểm tra nhanh dùng chung một màn hình làm bài. */
@@ -48,9 +52,14 @@ export interface RunnerPort {
   save: (questionId: number, draft: Draft) => Promise<unknown>;
   submit: () => Promise<unknown>;
   report: (kind: ReportedEvent, detail: string) => Promise<unknown>;
+  /** Có khi bài cho nộp ảnh chụp bài viết tay. */
+  photos?: PhotoTarget & { link: (questionId: number) => Promise<PhoneLink> };
   /** Bài đã nộp xong, hoặc máy chủ báo bài đã đóng. */
   done: (automatic: boolean) => void;
 }
+
+const CAMERA_AWAY = 90; // giây; rời trang lâu hơn mức này thì không còn là chụp một trang giấy
+const PHONE_OPEN = 5 * 60 * 1000; // bài có giám sát: hộp chụp bằng điện thoại tự đóng sau chừng này
 
 type SaveState = "idle" | "saving" | "saved" | "offline";
 
@@ -80,13 +89,18 @@ const OBJECT_ALARM: Record<ObjectAlarm, { detail: string; warning: string }> = {
 
 function ProctorPanel({
   openBook,
+  paused,
   report,
   warn,
 }: {
   openBook: boolean;
+  /** Đang chụp bài bằng điện thoại: máy ảnh vẫn chạy nhưng không cảnh báo, vì lúc này cầm điện thoại là được phép. */
+  paused: boolean;
   report: (kind: ReportedEvent, detail?: string) => void;
   warn: (text: string) => void;
 }) {
+  const quiet = useRef(paused);
+  quiet.current = paused;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [face, setFace] = useState<FaceState>("loading");
   const [camera, setCamera] = useState<"on" | "off">("on");
@@ -103,16 +117,20 @@ function ProctorPanel({
         stream = opened;
         const video = videoRef.current!;
         video.srcObject = opened;
+        keepPlaying(video);
         opened.getVideoTracks()[0]?.addEventListener("ended", () => {
           setCamera("off");
           report("camera_off", "Camera ngừng hoạt động");
         });
-        watcher = new FaceWatcher(video, setFace, (kind, detail) => report(kind, detail));
+        watcher = new FaceWatcher(video, setFace, (kind, detail) => {
+          if (!quiet.current) report(kind, detail);
+        });
         void watcher.start();
         objects = new ObjectWatcher(video, {
           openBook,
           onState: setObjects, // Không có mô hình thì vẫn còn nhận diện khuôn mặt và ghi nhận rời trang.
           onAlarm: (kind) => {
+            if (quiet.current) return;
             report(kind, OBJECT_ALARM[kind].detail);
             warn(OBJECT_ALARM[kind].warning);
           },
@@ -134,14 +152,14 @@ function ProctorPanel({
 
   return (
     <div className={`proctor proctor-${camera === "off" ? "off" : face}`}>
-      <video ref={videoRef} autoPlay playsInline muted aria-label="Camera giám sát" />
+      <video ref={videoRef} playsInline muted aria-label="Camera giám sát" />
       {camera === "off" && (
         <span className="proctor-off">
           <Camera className="ic" aria-hidden="true" />
         </span>
       )}
       <span className="proctor-state" role="status">
-        {camera === "off" ? "Camera đang tắt" : face === "unavailable" && objects === "on" ? "Đang giám sát" : FACE_LABEL[face]}
+        {camera === "off" ? "Camera đang tắt" : paused ? "Đang chụp bài" : face === "unavailable" && objects === "on" ? "Đang giám sát" : FACE_LABEL[face]}
       </span>
     </div>
   );
@@ -189,6 +207,13 @@ export default function ExamRunner({
   const essayTimer = useRef(0);
   const finished = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const pages = usePhotoPages(port.photos, initial.photos ?? []);
+  const latestPages = useRef(pages);
+  latestPages.current = pages;
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const narrow = useMediaQuery("(max-width: 1024px)");
+  const phoneSince = useRef(0);
+  const cameraOpen = useRef(false);
 
   useDocumentTitle(`${clock(left)} còn lại, ${initial.title}`);
 
@@ -258,6 +283,7 @@ export default function ExamRunner({
       setSubmitting(true);
       window.clearTimeout(essayTimer.current);
       await flush();
+      await latestPages.current?.settle(15000); // ảnh đang gửi dở thì chờ gửi nốt
       // Hết giờ thì cả phòng nộp cùng một lúc. Câu trả lời đã nằm trên máy chủ, nên giãn lệnh nộp ra vài giây cho máy chủ đỡ dồn.
       if (automatic) await new Promise((resolve) => window.setTimeout(resolve, Math.random() * 5000));
       try {
@@ -313,13 +339,17 @@ export default function ExamRunner({
       if (document.visibilityState === "hidden") hiddenAt = Date.now();
       else if (hiddenAt) {
         const seconds = Math.round((Date.now() - hiddenAt) / 1000);
+        hiddenAt = 0;
+        // Làm bài trên điện thoại thì mở máy ảnh cũng làm trang bị che; đó không phải là rời trang.
+        if (cameraOpen.current && seconds <= CAMERA_AWAY) return report("photo", `Mở máy ảnh ${seconds} giây`);
         report("tab_hidden", `Rời trang ${seconds} giây`);
         setWarning("Bạn vừa rời khỏi trang làm bài. Sự kiện này đã được ghi nhận và gửi tới giảng viên.");
-        hiddenAt = 0;
       }
     }
     function onFullscreen() {
       if (!document.fullscreenElement && !finished.current) {
+        // Vài trình duyệt tự thoát toàn màn hình khi mở hộp chọn tệp.
+        if (cameraOpen.current) return setWarning("Trình duyệt vừa thoát toàn màn hình để chọn ảnh. Bấm Vào lại toàn màn hình để tiếp tục.");
         report("fullscreen_exit");
         setWarning("Bạn đã thoát chế độ toàn màn hình. Bấm Vào lại toàn màn hình để tiếp tục.");
       }
@@ -331,6 +361,24 @@ export default function ExamRunner({
       document.removeEventListener("fullscreenchange", onFullscreen);
     };
   }, [initial.proctoring, report]);
+
+  /** Máy ảnh hoặc hộp chọn tệp sắp che trang. Cờ này tắt sau khi người dùng quay lại, kể cả khi bấm huỷ. */
+  const openingCamera = useCallback(() => {
+    cameraOpen.current = true;
+    window.addEventListener("focus", () => window.setTimeout(() => (cameraOpen.current = false), 1500), { once: true });
+  }, []);
+
+  const usingPhone = useCallback(
+    (open: boolean) => {
+      setPhoneOpen(open);
+      if (open) phoneSince.current = Date.now();
+      else if (initial.proctoring && phoneSince.current) {
+        report("photo", `Chụp bằng điện thoại, mở ${Math.round((Date.now() - phoneSince.current) / 1000)} giây`);
+        phoneSince.current = 0;
+      }
+    },
+    [initial.proctoring, report],
+  );
 
   function update(questionId: number, draft: Draft, immediate: boolean) {
     setDrafts((current) => ({ ...current, [questionId]: draft }));
@@ -346,10 +394,15 @@ export default function ExamRunner({
   const draft = drafts[question.id] ?? { choice_ids: [], text: "" };
   const answered = (qid: number) => {
     const value = drafts[qid];
-    return Boolean(value && (value.choice_ids.length || value.text.trim()));
+    return Boolean(value && (value.choice_ids.length || value.text.trim())) || Boolean(pages?.count(qid));
   };
   const unanswered = questions.filter((item) => !answered(item.id)).length;
   const urgent = left <= 5 * 60 * 1000;
+
+  function review() {
+    void pages?.refresh();
+    setConfirming(true);
+  }
 
   function choose(choiceId: number) {
     if (question.kind === "single") update(question.id, { choice_ids: draft.choice_ids[0] === choiceId ? [] : [choiceId], text: "" }, true);
@@ -361,6 +414,7 @@ export default function ExamRunner({
 
   function goTo(next: number) {
     setIndex(next);
+    if (questions[next].kind === "essay") void pages?.refresh(); // ảnh gửi từ điện thoại sau khi hộp mã QR đã đóng
     requestAnimationFrame(() => headingRef.current?.focus());
   }
 
@@ -374,6 +428,11 @@ export default function ExamRunner({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // Màn hình hẹp: khung camera nằm trong thanh trên cùng, để không che câu hỏi và nút bấm.
+  const proctor = initial.proctoring && (
+    <ProctorPanel openBook={initial.open_book || pages !== null} paused={phoneOpen} report={report} warn={setWarning} />
+  );
 
   return (
     <div className="exam">
@@ -401,11 +460,12 @@ export default function ExamRunner({
               "Câu trả lời tự lưu"
             )}
           </span>
+          {narrow && proctor}
           <span className={urgent ? "countdown countdown-urgent" : "countdown"} role="timer" aria-label={`Còn ${clock(left)}`}>
             <span className="countdown-dot" aria-hidden="true" />
             {clock(left)}
           </span>
-          <Button type="button" className="btn-small" loading={submitting} onClick={() => setConfirming(true)}>
+          <Button type="button" className="btn-small" loading={submitting} onClick={review}>
             Nộp bài
           </Button>
         </div>
@@ -471,11 +531,11 @@ export default function ExamRunner({
               </label>
               <textarea
                 id={`essay-${question.id}`}
-                className="input textarea essay-input"
-                rows={12}
+                className={pages ? "input textarea essay-input is-short" : "input textarea essay-input"}
+                rows={pages ? 6 : 12}
                 value={draft.text}
                 maxLength={20000}
-                placeholder="Nhập bài làm. Nội dung được lưu tự động khi bạn ngừng gõ."
+                placeholder={pages ? "Gõ bài làm ở đây, hoặc viết ra giấy rồi chụp ảnh ở bên dưới." : "Nhập bài làm. Nội dung được lưu tự động khi bạn ngừng gõ."}
                 onChange={(event) => update(question.id, { choice_ids: [], text: event.target.value }, false)}
                 onBlur={() => void flush()}
                 onPaste={(event) => {
@@ -483,6 +543,18 @@ export default function ExamRunner({
                 }}
               />
               <p className="essay-count">{draft.text.trim() ? draft.text.trim().split(/\s+/).length : 0} từ</p>
+              {pages && port.photos && (
+                <PhotoAnswer
+                  key={question.id}
+                  pages={pages}
+                  questionId={question.id}
+                  number={index + 1}
+                  link={port.photos.link}
+                  closeAfter={initial.proctoring ? PHONE_OPEN : undefined}
+                  onPhone={usingPhone}
+                  onCamera={openingCamera}
+                />
+              )}
             </div>
           ) : question.kind === "short" ? (
             <div className="short-box">
@@ -543,7 +615,7 @@ export default function ExamRunner({
                 Câu tiếp theo
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)}>
+              <button type="button" className="btn btn-primary" onClick={review}>
                 Nộp bài
               </button>
             )}
@@ -552,7 +624,7 @@ export default function ExamRunner({
         </section>
 
         <aside className="answer-panel" aria-label="Danh sách câu">
-          {initial.proctoring && <ProctorPanel openBook={initial.open_book} report={report} warn={setWarning} />}
+          {!narrow && proctor}
           <p className="answer-panel-title">Phiếu trả lời</p>
           <ol className="answer-grid">
             {questions.map((item, i) => (
@@ -583,7 +655,7 @@ export default function ExamRunner({
             Đã làm {questions.length - unanswered}/{questions.length} câu
             {flags.size > 0 && `, đánh dấu ${flags.size}`}
           </p>
-          <Button type="button" block loading={submitting} onClick={() => setConfirming(true)}>
+          <Button type="button" block loading={submitting} onClick={review}>
             Nộp bài
           </Button>
         </aside>
@@ -598,6 +670,11 @@ export default function ExamRunner({
             </p>
           ) : (
             <p>Bạn đã trả lời tất cả {questions.length} câu{flags.size > 0 && `, còn ${flags.size} câu đánh dấu xem lại`}. Sau khi nộp sẽ không sửa được nữa.</p>
+          )}
+          {pages && pages.outgoing.length > 0 && (
+            <p className="field-error" role="alert">
+              Còn {pages.outgoing.length} ảnh chưa gửi xong. Chờ gửi xong hoặc bấm Gửi lại rồi hãy nộp.
+            </p>
           )}
           <p className="filter-hint">Còn {clock(left)}.</p>
         </div>

@@ -4,12 +4,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api";
 import ExamRunner, { type RunnerPort } from "../components/ExamRunner";
 import PageLoading from "../components/PageLoading";
-import { attemptsApi, type Attempt } from "../lms";
+import { attemptsApi, photosApi, type Attempt } from "../lms";
 import NotFoundPage from "./NotFound";
 
 function Exam({ initial }: { initial: Attempt }) {
   const navigate = useNavigate();
-  const { id } = initial;
+  const { id, photo_limit: photoLimit } = initial;
   const [clock, setClock] = useState({ deadline_at: initial.deadline_at, server_time: initial.server_time });
   const port = useMemo<RunnerPort>(
     () => ({
@@ -17,9 +17,19 @@ function Exam({ initial }: { initial: Attempt }) {
       save: (questionId, draft) => attemptsApi.save(id, questionId, draft),
       submit: () => attemptsApi.submit(id),
       report: (kind, detail) => attemptsApi.event(id, kind, detail),
+      photos: photoLimit
+        ? {
+            limit: photoLimit,
+            url: (photoId) => photosApi.url(id, photoId),
+            list: () => photosApi.list(id),
+            add: (questionId, photoId, photo) => photosApi.add(id, questionId, photoId, photo),
+            remove: (photoId) => photosApi.remove(id, photoId),
+            link: (questionId) => photosApi.link(id, questionId),
+          }
+        : undefined,
       done: (automatic) => navigate(`/ket-qua/${id}${automatic ? "?het-gio=1" : ""}`, { replace: true }),
     }),
-    [id, navigate],
+    [id, navigate, photoLimit],
   );
   useEffect(() => {
     // Giảng viên có thể cộng giờ, dời giờ đóng hoặc thu bài trong lúc đang làm. Hỏi lại cả khi quay về từ trang khác hay mở máy.

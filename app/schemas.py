@@ -259,6 +259,7 @@ class QuestionIn(Input):
     rubric: Words(0, 10000) = ""
     images: list[PictureId] = Field(default_factory=list, max_length=6)
     choices: list[ChoiceIn] = Field(default_factory=list, max_length=8)
+    practice: bool | None = None  # đưa vào kho ôn tập; bỏ trống là giữ nguyên như đang có
 
 
 class QuestionsIn(Input):
@@ -286,6 +287,7 @@ class QuestionOut(BaseModel):
     rubric: str
     images: list[str]
     archived: bool
+    practice: bool  # đang nằm trong kho ôn tập
     choices: list[ChoiceOut]
     used_in_exams: int = 0
     regraded: int = 0  # số bài được chấm lại sau khi đổi đáp án
@@ -363,6 +365,7 @@ class PickRule(Input):
 class PickRequest(Input):
     rules: list[PickRule] = Field(min_length=1, max_length=20)
     exclude: list[Id] = Field(default_factory=list, max_length=1000)
+    with_practice: bool = False  # lấy cả câu đang cho sinh viên ôn, tức là câu sinh viên đã xem được đáp án
 
 
 class PickResult(BaseModel):
@@ -388,6 +391,7 @@ class AssignmentIn(Input):
     proctoring: bool = False
     open_book: bool = False
     allow_review: bool = False
+    allow_photos: bool = False  # câu tự luận nộp được bằng ảnh chụp bài viết tay
     appeal_days: int = Field(default=7, ge=0, le=60)
 
 
@@ -402,6 +406,7 @@ class AssignmentUpdate(Input):
     proctoring: bool | None = None
     open_book: bool | None = None
     allow_review: bool | None = None
+    allow_photos: bool | None = None
     appeal_days: int | None = Field(default=None, ge=0, le=60)
 
 
@@ -422,6 +427,7 @@ class AssignmentOut(BaseModel):
     exam_id: int
     class_id: int
     class_name: str
+    course_id: int
     course_name: str | None
     title: str
     description: str  # lời dặn của giảng viên ghi trong đề
@@ -434,8 +440,10 @@ class AssignmentOut(BaseModel):
     proctoring: bool
     open_book: bool
     allow_review: bool
+    allow_photos: bool
     appeal_days: int
     question_count: int
+    essay_count: int
     total_points: Decimal
     state: Literal["upcoming", "open", "closed"]
     # Thống kê cho giảng viên
@@ -512,6 +520,44 @@ class SavedAnswer(BaseModel):
     text: str
 
 
+class AnswerPhotoOut(BaseModel):
+    """Một trang bài viết tay. Nội dung ảnh lấy riêng ở /attempts/{attempt_id}/photos/{id}."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    question_id: int
+    width: int
+    height: int
+    created_at: datetime
+
+
+class PhotoLinkOut(BaseModel):
+    """Đường dẫn để mở trên điện thoại, chỉ gửi được ảnh cho đúng một câu và hết hạn sau ít phút."""
+
+    token: str
+    expires_at: datetime
+    server_time: datetime
+
+
+class PhotoLinkIn(Input):
+    token: str = Field(min_length=10, max_length=80)
+
+
+class PhotoPageOut(BaseModel):
+    """Những gì trang chụp trên điện thoại được biết. Không có nội dung câu hỏi, vì ai cầm đường dẫn cũng mở được."""
+
+    attempt_id: int
+    question_id: int
+    title: str
+    given_name: str
+    number: int  # số thứ tự câu trong bài của sinh viên này
+    limit: int
+    photos: list[AnswerPhotoOut]
+    expires_at: datetime
+    server_time: datetime
+
+
 class AttemptOut(BaseModel):
     id: int
     assignment_id: int
@@ -523,8 +569,10 @@ class AttemptOut(BaseModel):
     server_time: datetime
     proctoring: bool
     open_book: bool
+    photo_limit: int  # số ảnh nhiều nhất cho mỗi câu tự luận, 0 là bài không nhận ảnh
     questions: list[AttemptQuestion]
     answers: list[SavedAnswer]
+    photos: list[AnswerPhotoOut]
 
 
 class AttemptClock(BaseModel):
@@ -541,7 +589,7 @@ class AnswerIn(Input):
 
 
 ReportedEvent = Literal[
-    "no_face", "multi_face", "phone", "book", "tab_hidden", "fullscreen_exit", "camera_off", "paste"
+    "no_face", "multi_face", "phone", "book", "tab_hidden", "fullscreen_exit", "camera_off", "paste", "photo"
 ]
 # "new_device" do máy chủ tự ghi, trình duyệt không gửi được.
 EventKind = Literal[ReportedEvent, "new_device"]
@@ -569,6 +617,7 @@ class ResultQuestion(BaseModel):
     choices: list[ChoiceOut] | None
     choice_ids: list[int]
     text: str
+    photos: list[AnswerPhotoOut]
     earned: Decimal | None
     grade_status: GradeStatus
     feedback: str
@@ -625,6 +674,8 @@ class ReviewAnswer(BaseModel):
     explanation: str
     choice_ids: list[int]
     text: str
+    photos: list[AnswerPhotoOut]
+    transcript: str  # chữ AI đọc được từ ảnh
     earned: Decimal | None
     grade_status: GradeStatus
     feedback: str
@@ -842,6 +893,79 @@ class ReviewQuestion(BaseModel):
 
 class ReviewSetDetail(ReviewSet):
     questions: list[ReviewQuestion]
+
+
+# ---------- Kho ôn tập ----------
+
+
+class PracticeChapter(BaseModel):
+    chapter: str  # rỗng là chưa ghi chương
+    total: int
+    done: int  # số câu đã ôn ít nhất một lần
+    wrong: int  # số câu lần gần nhất làm sai
+
+
+class PracticeCourse(BaseModel):
+    course_id: int
+    name: str
+    code: str
+    total: int
+    done: int
+    wrong: int
+    chapters: list[PracticeChapter]
+
+
+class PracticeQuestion(BaseModel):
+    id: int
+    kind: QuestionKind
+    chapter: str
+    content: str
+    images: list[str]
+    choices: list[AttemptChoice]
+
+
+class PracticeAnswerIn(Input):
+    question_id: Id
+    choice_ids: list[Id] = Field(min_length=1, max_length=8)
+
+
+class PracticeVerdict(BaseModel):
+    """Chỉ gửi đáp án của câu vừa trả lời, không gửi trước đáp án của cả lượt."""
+
+    right: bool
+    correct_ids: list[int]
+    explanation: str
+
+
+class PoolChapter(BaseModel):
+    chapter: str
+    total: int  # câu trắc nghiệm chưa lưu trữ
+    open: int
+    hidden: int  # đã mở nhưng đang tự ẩn vì nằm trong bài chưa thi xong
+
+
+class PoolMiss(BaseModel):
+    question_id: int
+    content: str
+    chapter: str
+    students: int
+    first_right: float  # tỉ lệ sinh viên đúng ngay lần đầu, 0 đến 1
+
+
+class PracticePool(BaseModel):
+    chapters: list[PoolChapter]
+    students: int  # số sinh viên đã ôn ít nhất một câu
+    answers: int  # tổng số lượt trả lời
+    missed: list[PoolMiss]
+
+
+class PoolIn(Input):
+    chapter: str | None = Field(default=None, max_length=150)  # bỏ trống là cả học phần
+    open: bool
+
+
+class QuestionPoolIn(Input):
+    open: bool
 
 
 # ---------- Xác nhận giảng viên ----------

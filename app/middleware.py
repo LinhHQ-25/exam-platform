@@ -5,7 +5,7 @@ import hashlib
 import logging
 import secrets
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -21,6 +21,8 @@ log = logging.getLogger("exam.web")
 
 MAX_JSON = 1024 * 1024
 MAX_UPLOAD = 20 * 1024 * 1024
+MAX_PHOTO = 5 * 1024 * 1024
+PHOTOS_AT_ONCE = 64 * 1024 * 1024  # tổng dung lượng ảnh bài làm được giữ trong bộ nhớ cùng lúc
 BODY_SECONDS = 20  # gửi nội dung chậm hơn mức này bị ngắt, không cho giữ chỗ
 UPLOAD_SECONDS = 120
 SLOW_SECONDS = 2.0
@@ -106,11 +108,28 @@ class Gate:
                 lane.release()
 
 
+class Buffer:
+    """Bộ nhớ dành cho ảnh bài làm đang nhận dở. Hết chỗ thì báo bận để máy khách tự gửi lại, chứ không để máy chủ cạn bộ nhớ."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit, self.used = limit, 0
+
+    @contextmanager
+    def hold(self, size: int):
+        if self.used + size > self.limit:
+            raise Overloaded
+        self.used += size
+        try:
+            yield
+        finally:
+            self.used -= size
+
+
 def is_exam(path: str) -> bool:
-    return path.startswith(("/api/attempts/", "/api/join/", "/api/pictures/")) or path.endswith("/start")
+    return path.startswith(("/api/attempts/", "/api/join/", "/api/pictures/", "/api/photo-links")) or path.endswith("/start")
 
 
-async def read_body(receive: Receive) -> list[Message]:
+async def read_body(receive: Receive, limit: int = MAX_JSON) -> list[Message]:
     """Nhận xong nội dung rồi mới xếp hàng, để máy gửi nhỏ giọt không giữ chỗ của người khác."""
     messages, size = [], 0
     while True:
@@ -119,7 +138,7 @@ async def read_body(receive: Receive) -> list[Message]:
         if message["type"] != "http.request":
             return messages
         size += len(message.get("body", b""))
-        if size > MAX_JSON:
+        if size > limit:
             raise TooLarge
         if not message.get("more_body"):
             return messages
@@ -129,6 +148,7 @@ class SecurityMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
         self.gate = Gate(MAX_REQUESTS, reserved=MAX_REQUESTS // 3, queue=MAX_REQUESTS * 12, patience=8)
+        self.buffer = Buffer(PHOTOS_AT_ONCE)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
@@ -202,24 +222,31 @@ class SecurityMiddleware:
                 429, f"Bạn thao tác quá nhanh. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)}
             )
 
+        exam = is_exam(path)
         upload = headers.get("content-type", "").startswith("multipart/")
+        photo = upload and exam
+        limit = MAX_PHOTO if photo else MAX_UPLOAD if upload else MAX_JSON
         length = headers.get("content-length", "")
-        if length.isdigit() and int(length) > (MAX_UPLOAD if upload else MAX_JSON):
+        if length.isdigit() and int(length) > limit:
             raise TooLarge
-        if upload:
+        if upload and not photo:
             # Tệp không nạp trước vào bộ nhớ; bù lại chỉ hai tệp được nhận cùng lúc.
             async with self.gate.enter(False, True), asyncio.timeout(UPLOAD_SECONDS):
                 await self.app(scope, self.counted(receive), send)
             return None
 
-        async with asyncio.timeout(BODY_SECONDS):
-            messages = await read_body(receive)
+        messages: list[Message] = []
 
         async def replay() -> Message:
             return messages.pop(0) if messages else await receive()
 
-        async with self.gate.enter(is_exam(path), False):
-            await self.app(scope, replay, send)
+        # Cuối giờ cả lớp cùng gửi ảnh bài viết tay: nhận xong từng ảnh rồi mới vào hàng, nên một chiếc điện thoại mạng
+        # yếu không giữ chỗ của ai, và ảnh đi cùng làn ưu tiên với việc lưu bài.
+        with self.buffer.hold((int(length) if length.isdigit() else limit) if photo else 0):
+            async with asyncio.timeout(UPLOAD_SECONDS if photo else BODY_SECONDS):
+                messages.extend(await read_body(receive, limit))
+            async with self.gate.enter(exam, False):
+                await self.app(scope, replay, send)
         return None
 
     @staticmethod

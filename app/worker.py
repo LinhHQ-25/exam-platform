@@ -12,10 +12,10 @@ import threading
 import time
 from datetime import timedelta
 
-from sqlalchemy import Connection, delete, select, text
+from sqlalchemy import Connection, delete, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app import ai, quick, ratelimit
+from app import ai, photos, quick, ratelimit
 from app.grading import exam_items, expire_overdue, lock_attempt, recompute
 from app.models import Answer, Attempt, AuditLog, EmailCode, PasswordReset, User
 from app.pictures import purge_unused
@@ -38,12 +38,11 @@ def grade_one(db: Session, attempt_id: int, question_id: int) -> bool:
     item = exam_items(attempt).get(question_id)
     if answer is None or item is None or answer.grade_status != "waiting_ai":
         return False
-    question, text, maximum = item.question, answer.text, item.points
-    context = course_context(db, question.course_id, f"{question.content}\n{question.rubric}\n{text}")
-    content = question.content
+    question, typed, transcript, maximum = item.question, answer.text, answer.transcript, item.points
+    pages = photos.contents(db, attempt_id, question_id) if answer.photo_count and not transcript else []
+    course_id, content, rubric, model_answer = question.course_id, question.content, question.rubric, question.explanation
     if question.images:
         content += f"\n(Câu hỏi có {len(question.images)} hình kèm theo mà bạn không xem được. Nếu phải thấy hình mới chấm được thì ghi rõ trong nhận xét.)"
-    request = (content, question.rubric, question.explanation, context, text, maximum)
     assignment_id, student_id = attempt.assignment_id, attempt.student_id
     patient = now() - aware(attempt.submitted_at or answer.saved_at) < GIVE_UP_AFTER
     # Trả kết nối trước khi gọi AI: mỗi lượt gọi có thể mất cả phút.
@@ -51,7 +50,16 @@ def grade_one(db: Session, attempt_id: int, question_id: int) -> bool:
     points = feedback = None
     problem = ""
     try:
-        points, feedback = ai.grade_essay(*request)
+        if pages:
+            transcript = ai.read_handwriting(pages)
+            # Ghi lại ngay: bước chấm có thể phải chờ lượt gọi AI sau, khi đó không phải đọc ảnh lần nữa.
+            waiting = (Answer.attempt_id == attempt_id, Answer.question_id == question_id, Answer.grade_status == "waiting_ai")
+            db.execute(update(Answer).where(*waiting).values(transcript=transcript))
+            db.commit()
+        text = "\n\n".join(filter(None, [typed.strip(), transcript]))
+        context = course_context(db, course_id, f"{content}\n{rubric}\n{text}")
+        db.commit()
+        points, feedback = ai.grade_essay(content, rubric, model_answer, context, text, maximum)
     except ai.AIBusy as error:
         if patient:
             raise  # để nguyên trong hàng đợi, vòng lặp nghỉ một lúc rồi thử lại

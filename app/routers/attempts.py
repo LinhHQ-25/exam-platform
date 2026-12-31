@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app import audit
+from app import audit, photos
 from app.api import Id, Page, whole
 from app.access import not_found, own_attempt, own_attempt_locked, teacher_attempt
 from app.database import get_db
@@ -27,6 +27,7 @@ from app.models import Answer, Attempt, AuditLog, ExamQuestion, ProctorEvent, Us
 from app.realtime import hub
 from app.schemas import (
     AnswerIn,
+    AnswerPhotoOut,
     AppealBrief,
     AttemptChoice,
     AttemptClock,
@@ -62,7 +63,14 @@ EVENT_LABELS = {
     "camera_off": "Tắt hoặc mất camera",
     "paste": "Dán nội dung từ ngoài",
     "new_device": "Mở bài trên thiết bị khác",
+    "photo": "Chụp bài viết tay",
 }
+# Việc được phép làm, ghi lại để giảng viên biết chứ không phải cảnh báo.
+NEUTRAL_EVENTS = {"photo"}
+
+
+def photos_of(found: dict[int, list], question_id: int) -> list[AnswerPhotoOut]:
+    return [AnswerPhotoOut.model_validate(photo) for photo in found.get(question_id, [])]
 
 
 def attempt_payload(attempt: Attempt) -> AttemptOut:
@@ -95,11 +103,13 @@ def attempt_payload(attempt: Attempt) -> AttemptOut:
         server_time=now(),
         proctoring=attempt.assignment.proctoring,
         open_book=attempt.assignment.open_book,
+        photo_limit=photos.MAX_PER_QUESTION if attempt.assignment.allow_photos else 0,
         questions=questions,
         answers=[
             SavedAnswer(question_id=a.question_id, choice_ids=a.choice_ids or [], text=a.text or "")
             for a in attempt.answers
         ],
+        photos=[AnswerPhotoOut.model_validate(photo) for found in photos.by_question(attempt).values() for photo in found],
     )
 
 
@@ -107,6 +117,8 @@ def add_event(db: Session, attempt: Attempt, student: User, kind: str, detail: s
     current = now()
     db.add(ProctorEvent(attempt_id=attempt.id, kind=kind, detail=detail, at=current))
     db.commit()
+    if kind in NEUTRAL_EVENTS:
+        return
     hub.publish(
         attempt.assignment_id,
         {
@@ -238,6 +250,7 @@ def result_of(attempt: Attempt) -> AttemptResult:
     items = exam_items(attempt)
     answers = {answer.question_id: answer for answer in attempt.answers}
     appeals = appeal_briefs(attempt)
+    pages = photos.by_question(attempt) if visible else {}
     questions = []
     if visible and attempt.submitted_at:
         for question_id in attempt.question_order:
@@ -258,6 +271,7 @@ def result_of(attempt: Attempt) -> AttemptResult:
                     choices=[ChoiceOut.model_validate(by_id[cid]) for cid in order if cid in by_id] or None,
                     choice_ids=answer.choice_ids if answer else [],
                     text=answer.text if answer else "",
+                    photos=photos_of(pages, question_id),
                     earned=answer.points if done else None,
                     grade_status=answer.grade_status if answer else "auto",
                     feedback=answer.feedback if done else "",
@@ -296,6 +310,7 @@ def get_result(attempt_id: Id, user: User = Depends(student_only), db: Session =
 def review_of(attempt: Attempt) -> AttemptReview:
     answers = {answer.question_id: answer for answer in attempt.answers}
     appeals = appeal_briefs(attempt)
+    pages = photos.by_question(attempt)
     rows = []
     for position, item in enumerate(attempt.assignment.exam.items, start=1):
         answer = answers.get(item.question_id)
@@ -312,6 +327,8 @@ def review_of(attempt: Attempt) -> AttemptReview:
                 explanation=item.question.explanation,
                 choice_ids=answer.choice_ids if answer else [],
                 text=answer.text if answer else "",
+                photos=photos_of(pages, item.question_id),
+                transcript=answer.transcript if answer else "",
                 earned=answer.points if answer else None,
                 grade_status=answer.grade_status if answer else "auto",
                 feedback=answer.feedback if answer else "",
@@ -451,7 +468,7 @@ def reopen(attempt_id: Id, data: ReopenIn, user: User = Depends(teacher_only), d
     attempt.deadline_at = now() + timedelta(minutes=data.minutes)
     for answer in attempt.answers:
         answer.points, answer.grade_status, answer.feedback = None, "auto", ""
-        answer.ai_points, answer.ai_feedback, answer.ai_error = None, "", ""
+        answer.ai_points, answer.ai_feedback, answer.ai_error, answer.transcript = None, "", "", ""
     recompute(attempt)
     audit.record(db, user, "attempt_reopened", "attempt", attempt.id, minutes=data.minutes, reason=data.reason)
     db.commit()
@@ -469,7 +486,7 @@ def regrade(attempt_id: Id, question_id: Id, user: User = Depends(teacher_only),
         raise HTTPException(status.HTTP_409_CONFLICT, "Chưa cấu hình AI nên chưa chấm tự động được.")
     audit.record(db, user, "ai_requested", "attempt", attempt.id, position=position_in_exam(attempt, question_id))
     answer.grade_status = "waiting_ai"
-    answer.ai_error = ""
+    answer.ai_error = answer.transcript = ""  # đọc lại ảnh từ đầu, phòng khi lần trước đọc nhầm
     answer.points = None
     recompute(attempt)
     db.commit()

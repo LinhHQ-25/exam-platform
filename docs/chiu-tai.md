@@ -7,7 +7,8 @@
 3. **Trang web tự gửi lại.** Gặp 503 hoặc rớt mạng, giao diện chờ một khoảng ngẫu nhiên rồi gửi lại những thao tác gửi hai lần vẫn cho cùng kết quả. Câu chưa lưu được vẫn giữ trên máy sinh viên. Hết giờ, lệnh nộp được giãn trong 5 giây để cả phòng không dồn vào một thời điểm.
 4. **Giới hạn từng người.** 600 yêu cầu mỗi phút cho một phiên, 9.000 cho một địa chỉ IP (đủ rộng để cả trường dùng chung mạng).
 5. **Kẻ gửi nhỏ giọt không giữ được chỗ.** Nội dung được nhận xong rồi mới xếp hàng, quá 20 giây thì ngắt. Chỉ hai tệp tải lên được xử lý cùng lúc.
-6. **Tệp tĩnh nén sẵn** và được trình duyệt giữ lại, nên lần sau gần như không tốn băng thông.
+6. **Ảnh bài viết tay không làm đầy bộ nhớ.** Điện thoại thu nhỏ ảnh còn vài trăm KB rồi mới gửi. Mỗi tiến trình giữ nhiều nhất 64 MB ảnh đang nhận; vượt mức thì trả 503 và điện thoại tự gửi lại. Nhận xong, ảnh được ghi bằng những chỗ dành riêng cho bài đang làm.
+7. **Tệp tĩnh nén sẵn** và được trình duyệt giữ lại, nên lần sau gần như không tốn băng thông.
 
 ## Mở rộng
 

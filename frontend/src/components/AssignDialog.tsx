@@ -30,7 +30,7 @@ export default function AssignDialog({
   onDone,
   onCancel,
 }: {
-  exam: { id: number; title: string; course_id: number };
+  exam: { id: number; title: string; course_id: number; essay_count: number };
   onDone: (assignment: Assignment) => void;
   onCancel: () => void;
 }) {
@@ -49,6 +49,7 @@ export default function AssignDialog({
     proctoring: false,
     open_book: false,
     allow_review: true,
+    allow_photos: false,
     appeal_days: "7",
   });
   const [error, setError] = useState("");
@@ -98,6 +99,7 @@ export default function AssignDialog({
         proctoring: values.proctoring,
         open_book: values.open_book,
         allow_review: values.allow_review,
+        allow_photos: values.allow_photos,
         appeal_days: Number(values.appeal_days),
       });
       onDone(created);
@@ -218,9 +220,12 @@ export default function AssignDialog({
             ["shuffle_choices", "Xáo thứ tự phương án (câu có “Cả A và B” hay “Tất cả đều đúng” giữ nguyên)"],
             ["proctoring", "Giám sát bằng camera và ghi lại khi rời trang"],
             ["open_book", "Cho phép dùng tài liệu giấy (không cảnh báo khi thấy sách vở)"],
+            ["allow_photos", "Câu tự luận nộp được bằng ảnh chụp bài viết tay"],
             ["allow_review", "Cho sinh viên ôn lại đề sau khi bài đóng"],
           ] as const
-        ).map(([key, label]) => (
+        )
+          .filter(([key]) => key !== "allow_photos" || exam.essay_count > 0)
+          .map(([key, label]) => (
           <label key={key} className="toggle" htmlFor={`${id}-${key}`}>
             <input
               id={`${id}-${key}`}
@@ -234,6 +239,15 @@ export default function AssignDialog({
           </label>
         ))}
       </fieldset>
+      {values.proctoring && (
+        <p className="filter-hint">
+          Muốn biết camera nhận ra được gì,{" "}
+          <a href="/thu-giam-sat" target="_blank" rel="noreferrer">
+            thử trên máy này
+          </a>{" "}
+          (mở ở thẻ mới).
+        </p>
+      )}
       <div className="form-actions form-actions-end">
         <button type="button" className="btn btn-quiet" onClick={onCancel}>
           Huỷ

@@ -27,6 +27,14 @@ export interface AnswerIn {
   text?: string;
 }
 
+export interface AnswerPhotoOut {
+  id: string;
+  question_id: number;
+  width: number;
+  height: number;
+  created_at: string;
+}
+
 export interface AppealBrief {
   id: number;
   status: "open" | "resolved";
@@ -81,6 +89,7 @@ export interface AssignmentIn {
   proctoring?: boolean;
   open_book?: boolean;
   allow_review?: boolean;
+  allow_photos?: boolean;
   appeal_days?: number;
 }
 
@@ -89,6 +98,7 @@ export interface AssignmentOut {
   exam_id: number;
   class_id: number;
   class_name: string;
+  course_id: number;
   course_name: string | null;
   title: string;
   description: string;
@@ -101,8 +111,10 @@ export interface AssignmentOut {
   proctoring: boolean;
   open_book: boolean;
   allow_review: boolean;
+  allow_photos: boolean;
   appeal_days: number;
   question_count: number;
+  essay_count: number;
   total_points: string;
   state: "upcoming" | "open" | "closed";
   student_count: number | null;
@@ -145,6 +157,7 @@ export interface AssignmentUpdate {
   proctoring?: boolean | null;
   open_book?: boolean | null;
   allow_review?: boolean | null;
+  allow_photos?: boolean | null;
   appeal_days?: number | null;
 }
 
@@ -170,8 +183,10 @@ export interface AttemptOut {
   server_time: string;
   proctoring: boolean;
   open_book: boolean;
+  photo_limit: number;
   questions: AttemptQuestion[];
   answers: SavedAnswer[];
+  photos: AnswerPhotoOut[];
 }
 
 export interface AttemptQuestion {
@@ -369,12 +384,12 @@ export interface EmailChangeIn {
 }
 
 export interface EventIn {
-  kind: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste";
+  kind: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste" | "photo";
   detail?: string;
 }
 
 export interface EventOut {
-  kind: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste" | "new_device";
+  kind: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste" | "photo" | "new_device";
   detail: string;
   at: string;
 }
@@ -592,9 +607,32 @@ export interface PasswordOnly {
   password: string;
 }
 
+export interface PhotoLinkIn {
+  token: string;
+}
+
+export interface PhotoLinkOut {
+  token: string;
+  expires_at: string;
+  server_time: string;
+}
+
+export interface PhotoPageOut {
+  attempt_id: number;
+  question_id: number;
+  title: string;
+  given_name: string;
+  number: number;
+  limit: number;
+  photos: AnswerPhotoOut[];
+  expires_at: string;
+  server_time: string;
+}
+
 export interface PickRequest {
   rules: PickRule[];
   exclude?: number[];
+  with_practice?: boolean;
 }
 
 export interface PickResult {
@@ -613,6 +651,70 @@ export interface PictureOut {
   id: string;
   width: number;
   height: number;
+}
+
+export interface PoolChapter {
+  chapter: string;
+  total: number;
+  open: number;
+  hidden: number;
+}
+
+export interface PoolIn {
+  chapter?: string | null;
+  open: boolean;
+}
+
+export interface PoolMiss {
+  question_id: number;
+  content: string;
+  chapter: string;
+  students: number;
+  first_right: number;
+}
+
+export interface PracticeAnswerIn {
+  question_id: number;
+  choice_ids: number[];
+}
+
+export interface PracticeChapter {
+  chapter: string;
+  total: number;
+  done: number;
+  wrong: number;
+}
+
+export interface PracticeCourse {
+  course_id: number;
+  name: string;
+  code: string;
+  total: number;
+  done: number;
+  wrong: number;
+  chapters: PracticeChapter[];
+}
+
+export interface PracticePool {
+  chapters: PoolChapter[];
+  students: number;
+  answers: number;
+  missed: PoolMiss[];
+}
+
+export interface PracticeQuestion {
+  id: number;
+  kind: "single" | "multiple" | "essay";
+  chapter: string;
+  content: string;
+  images: string[];
+  choices: AttemptChoice[];
+}
+
+export interface PracticeVerdict {
+  right: boolean;
+  correct_ids: number[];
+  explanation: string;
 }
 
 export interface Problem {
@@ -658,6 +760,7 @@ export interface QuestionIn {
   rubric: string;
   images: string[];
   choices: ChoiceIn[];
+  practice: boolean | null;
 }
 
 export interface QuestionOut {
@@ -671,10 +774,15 @@ export interface QuestionOut {
   rubric: string;
   images: string[];
   archived: boolean;
+  practice: boolean;
   choices: ChoiceOut[];
   used_in_exams: number;
   regraded: number;
   updated_at: string;
+}
+
+export interface QuestionPoolIn {
+  open: boolean;
 }
 
 export interface QuestionStat {
@@ -926,6 +1034,7 @@ export interface ResultQuestion {
   choices: ChoiceOut[] | null;
   choice_ids: number[];
   text: string;
+  photos: AnswerPhotoOut[];
   earned: string | null;
   grade_status: "auto" | "waiting_ai" | "needs_review" | "reviewed";
   feedback: string;
@@ -945,6 +1054,8 @@ export interface ReviewAnswer {
   explanation: string;
   choice_ids: number[];
   text: string;
+  photos: AnswerPhotoOut[];
+  transcript: string;
   earned: string | null;
   grade_status: "auto" | "waiting_ai" | "needs_review" | "reviewed";
   feedback: string;
@@ -1008,7 +1119,7 @@ export interface RosterRow {
   score10: string | null;
   pending: number;
   event_count: number;
-  last_event: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste" | "new_device" | null;
+  last_event: "no_face" | "multi_face" | "phone" | "book" | "tab_hidden" | "fullscreen_exit" | "camera_off" | "paste" | "photo" | "new_device" | null;
 }
 
 export interface SampleDetail {

@@ -57,6 +57,10 @@ def apply(question: Question, data: QuestionIn, choices: list[ChoiceIn]) -> None
     question.explanation = data.explanation
     question.rubric = data.rubric if data.kind == "essay" else ""
     question.images = list(dict.fromkeys(data.images))
+    if data.practice is not None:
+        question.practice = data.practice
+    if data.kind == "essay":
+        question.practice = False  # tự luận không tự chấm được nên không vào kho ôn tập
     merge_choices(question, choices)
 
 
@@ -111,12 +115,15 @@ def list_questions(
     difficulty: int | None = Query(default=None, ge=1, le=3),
     kind: QuestionKind | None = None,
     archived: bool = False,
+    practice: bool | None = Query(default=None, description="Chỉ lấy câu đang (hoặc không) cho ôn"),
     paging: Paging = Depends(),
     user: User = Depends(teacher_only),
     db: Session = Depends(get_db),
 ):
     owned_course(course_id, user, db)
     conditions = [Question.course_id == course_id, Question.archived.is_(archived)]
+    if practice is not None:
+        conditions.append(Question.practice.is_(practice))
     if q.strip():
         text = q.strip()[:200]
         conditions.append(

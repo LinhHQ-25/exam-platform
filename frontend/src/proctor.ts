@@ -45,6 +45,14 @@ export async function openCamera(): Promise<MediaStream> {
 }
 
 /**
+ * Cho hình chạy bằng play() chứ không dùng thuộc tính autoplay: với autoplay, trình duyệt tự dừng hình khi khung camera
+ * bị cuộn khuất, và phần nhận diện sẽ nhìn mãi một hình cũ. Gọi lại được nhiều lần, hình đang chạy thì không đổi gì.
+ */
+export function keepPlaying(video: HTMLVideoElement): void {
+  if (video.paused) void video.play().catch(() => undefined);
+}
+
+/**
  * Theo dõi khuôn mặt mỗi giây. Không thấy mặt liên tục 5 giây, hoặc thấy từ hai mặt trở lên
  * trong 2 lần kiểm tra liền nhau thì báo sự kiện. Máy chủ tự gộp sự kiện lặp trong 10 giây.
  */
@@ -77,6 +85,7 @@ export class FaceWatcher {
   }
 
   private tick() {
+    keepPlaying(this.video);
     if (!this.detector || this.video.readyState < 2) return;
     let faces = 0;
     try {

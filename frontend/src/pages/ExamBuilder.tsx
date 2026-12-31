@@ -46,16 +46,19 @@ function MatrixDialog({
   courseId,
   chapters,
   exclude,
+  hasPractice,
   onPicked,
   onClose,
 }: {
   courseId: number;
   chapters: string[];
   exclude: number[];
+  hasPractice: boolean;
   onPicked: (ids: number[], shortages: string[]) => void;
   onClose: () => void;
 }) {
   const [rules, setRules] = useState<Rule[]>([{ chapter: "", difficulty: "", kind: "", count: "10" }]);
+  const [withPractice, setWithPractice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -77,7 +80,7 @@ function MatrixDialog({
     setBusy(true);
     setError("");
     try {
-      const result = await examsApi.pick(courseId, parsed, exclude);
+      const result = await examsApi.pick(courseId, parsed, exclude, withPractice);
       onPicked(result.question_ids, result.shortages);
     } catch (caught) {
       setError(errorText(caught, "Không rút được câu hỏi."));
@@ -170,6 +173,12 @@ function MatrixDialog({
       >
         Thêm dòng
       </button>
+      {hasPractice && (
+        <label className="check-inline matrix-practice">
+          <input type="checkbox" checked={withPractice} onChange={(event) => setWithPractice(event.target.checked)} />
+          Lấy cả câu đang cho sinh viên ôn, dù sinh viên có thể đã biết đáp án
+        </label>
+      )}
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}
@@ -229,6 +238,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
 
   const total = items.reduce((sum, item) => sum + (parsePoints(item.points) || 0), 0);
   const essays = items.filter((item) => item.question.kind === "essay").length;
+  const known = items.filter((item) => item.question.practice).length;
 
   function change(next: Item[]) {
     setItems(next);
@@ -389,6 +399,11 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
               }}
             />
           </label>
+          {known > 0 && !locked && (
+            <div className="alert" role="status">
+              {known} câu trong đề đang cho sinh viên ôn nên có người đã biết đáp án. Giao bài xong, các câu này tự ẩn khỏi kho ôn tập tới khi thi xong.
+            </div>
+          )}
           {items.length === 0 ? (
             <EmptyState title="Đề chưa có câu nào">
               Chọn câu ở cột ngân hàng, hoặc dùng Rút câu theo ma trận để chọn theo chương và độ khó.
@@ -401,7 +416,10 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
                     <b className="exam-item-number">{index + 1}</b>
                     <span className="exam-item-text">
                       <RichText text={item.question.content} />
-                      <small>{KIND_LABEL[item.question.kind]}</small>
+                      <small>
+                        {KIND_LABEL[item.question.kind]}
+                        {item.question.practice && <span className="practice-tag">Đang cho ôn</span>}
+                      </small>
                     </span>
                     <label className="points-input">
                       <input
@@ -501,6 +519,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
                         <RichText text={question.content} />
                         <small>
                           {KIND_LABEL[question.kind]}, {DIFFICULTY_LABEL[question.difficulty].toLowerCase()}
+                          {question.practice && <span className="practice-tag">Đang cho ôn</span>}
                         </small>
                       </span>
                       <button type="button" className={inExam ? "btn btn-quiet" : "btn btn-secondary"} disabled={inExam} onClick={() => add(question)}>
@@ -520,6 +539,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
           courseId={courseId}
           chapters={chapters ?? []}
           exclude={[...chosen]}
+          hasPractice={(bank?.items ?? []).some((question) => question.practice)}
           onClose={() => setDialog(null)}
           onPicked={(ids, shortages) => {
             const picked = ids.map((qid) => byId.get(qid)).filter((question): question is Question => Boolean(question));
@@ -536,7 +556,7 @@ function Builder({ courseId, exam }: { courseId: number; exam: ExamDetail | null
       {exam && (
         <Modal open={dialog === "assign"} title="Giao đề cho lớp" sticky onClose={() => setDialog(null)}>
           <AssignDialog
-            exam={{ id: exam.id, title: exam.title, course_id: exam.course_id }}
+            exam={exam}
             onCancel={() => setDialog(null)}
             onDone={(assignment) => navigate(`/bai-giao/${assignment.id}?moi=1`)}
           />

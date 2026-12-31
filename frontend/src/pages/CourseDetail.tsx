@@ -11,6 +11,7 @@ import Figures from "../components/Figures";
 import Modal from "../components/Modal";
 import PageLoading from "../components/PageLoading";
 import Popover from "../components/Popover";
+import PracticePoolTab from "../components/PracticePool";
 import QuestionCard from "../components/QuestionCard";
 import RichText from "../components/RichText";
 import QuestionEditor, { EMPTY_QUESTION } from "../components/QuestionEditor";
@@ -23,6 +24,7 @@ import {
   KIND_LABEL,
   LETTERS,
   points,
+  practiceApi,
   questionsApi,
   savedText,
   toQuestionInput,
@@ -37,7 +39,7 @@ import { CourseForm } from "./Courses";
 import PastePanel from "../components/quick/PastePanel";
 import PageProblem, { InlineProblem } from "../components/PageProblem";
 
-type Tab = "cau-hoi" | "de-thi" | "tai-lieu" | "cai-dat";
+type Tab = "cau-hoi" | "de-thi" | "on-tap" | "tai-lieu" | "cai-dat";
 const PAGE = 30;
 
 function ImportDialog({ course, onDone, onClose }: { course: Course; onDone: (count: number) => void; onClose: () => void }) {
@@ -135,6 +137,7 @@ function GenerateDialog({
   onClose: () => void;
 }) {
   const [form, setForm] = useState({ chapter: "", topic: "", kind: "single" as Kind, difficulty: 2, count: 5 });
+  const [practice, setPractice] = useState(false);
   const [drafts, setDrafts] = useState<QuestionInput[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,7 +175,7 @@ function GenerateDialog({
   }
 
   async function save(index: number, values: QuestionInput) {
-    await questionsApi.create(course.id, values);
+    await questionsApi.create(course.id, { ...values, practice: practice && values.kind !== "essay" });
     setDrafts((current) => current.filter((_, i) => i !== index));
     setEditing(null);
     setSaved((value) => value + 1);
@@ -255,6 +258,12 @@ function GenerateDialog({
             {busy ? "Đang tạo câu hỏi, quá trình có thể mất khoảng 30 giây" : drafts.length ? "Soạn lại" : "Soạn nháp"}
           </Button>
           {saved > 0 && <span className="form-status">Đã lưu {saved} câu vào ngân hàng</span>}
+          {form.kind !== "essay" && (
+            <label className="check-inline">
+              <input type="checkbox" checked={practice} onChange={(event) => setPractice(event.target.checked)} />
+              Câu đã lưu thì cho sinh viên ôn luôn
+            </label>
+          )}
         </div>
       </form>
 
@@ -301,7 +310,7 @@ function GenerateDialog({
 }
 
 /** Một câu trong ngân hàng: thấy nội dung trước, bấm vào mới hiện phương án, đáp án và nút sửa. */
-function BankRow({ question, actions }: { question: Question; actions: ReactNode }) {
+function BankRow({ question, onPractice, actions }: { question: Question; onPractice: (open: boolean) => void; actions: ReactNode }) {
   return (
     <details className="bank-row">
       <summary>
@@ -311,6 +320,7 @@ function BankRow({ question, actions }: { question: Question; actions: ReactNode
         <span className="bank-row-meta">
           {KIND_LABEL[question.kind]}, {DIFFICULTY_LABEL[question.difficulty].toLowerCase()}
           {question.chapter && `, ${question.chapter}`}
+          {question.practice && <span className="practice-tag">Đang cho ôn</span>}
         </span>
         <ChevronDown className="ic work-arrow" aria-hidden="true" />
       </summary>
@@ -344,6 +354,13 @@ function BankRow({ question, actions }: { question: Question; actions: ReactNode
         )}
         <div className="bank-row-foot">
           <span>{question.used_in_exams > 0 ? `Đang dùng trong ${question.used_in_exams} đề` : "Chưa dùng trong đề nào"}</span>
+          {question.kind !== "essay" && !question.archived && (
+            <label className="toggle">
+              <input type="checkbox" checked={question.practice} onChange={(event) => onPractice(event.target.checked)} />
+              <span className="toggle-track" aria-hidden="true" />
+              Cho sinh viên ôn
+            </label>
+          )}
           {actions}
         </div>
       </div>
@@ -405,7 +422,7 @@ function WordDialog({ course, chapters, onClose, onDone }: { course: Course; cha
 }
 
 function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => void }) {
-  const [filters, setFilters] = useState({ q: "", chapter: "", kind: "", difficulty: "", archived: false });
+  const [filters, setFilters] = useState({ q: "", chapter: "", kind: "", difficulty: "", practice: false, archived: false });
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Question[]>([]);
   const [total, setTotal] = useState(0);
@@ -435,6 +452,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
         chapter: filters.chapter || undefined,
         kind: (filters.kind || undefined) as Kind | undefined,
         difficulty: filters.difficulty ? Number(filters.difficulty) : undefined,
+        practice: filters.practice || undefined,
         archived: filters.archived,
         offset,
         limit: PAGE,
@@ -462,8 +480,20 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
   }
 
   const editing = dialog && typeof dialog === "object" ? dialog : null;
-  const picked = [filters.chapter, filters.kind, filters.difficulty, filters.archived].filter(Boolean).length;
-  const hasFilter = Boolean(filters.q || filters.chapter || filters.kind || filters.difficulty);
+  const picked = [filters.chapter, filters.kind, filters.difficulty, filters.practice, filters.archived].filter(Boolean).length;
+  const hasFilter = Boolean(filters.q || filters.chapter || filters.kind || filters.difficulty || filters.practice);
+
+  async function togglePractice(question: Question, open: boolean) {
+    const show = (value: boolean) => setItems((current) => current.map((item) => (item.id === question.id ? { ...item, practice: value } : item)));
+    show(open);
+    setError("");
+    try {
+      await practiceApi.openQuestion(question.id, open);
+    } catch (caught) {
+      show(!open);
+      setError(errorText(caught));
+    }
+  }
 
   return (
     <>
@@ -544,6 +574,10 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
           </select>
         </label>
         <label className="check-inline">
+          <input type="checkbox" checked={filters.practice} onChange={(event) => setFilters({ ...filters, practice: event.target.checked })} />
+          Đang cho ôn
+        </label>
+        <label className="check-inline">
           <input
             type="checkbox"
             checked={filters.archived}
@@ -588,6 +622,7 @@ function QuestionsTab({ course, onChanged }: { course: Course; onChanged: () => 
             <li key={question.id}>
               <BankRow
                 question={question}
+                onPractice={(open) => void togglePractice(question, open)}
                 actions={
                   question.archived ? (
                     <button
@@ -848,6 +883,7 @@ export default function CourseDetailPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "cau-hoi", label: "Câu hỏi" },
     { id: "de-thi", label: "Đề thi" },
+    { id: "on-tap", label: "Ôn tập" },
     { id: "tai-lieu", label: "Tài liệu cho AI" },
     { id: "cai-dat", label: "Cài đặt" },
   ];
@@ -887,6 +923,7 @@ export default function CourseDetailPage() {
       <section className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "cau-hoi" && <QuestionsTab course={data} onChanged={() => void reload()} />}
         {tab === "de-thi" && <ExamsTab course={data} />}
+        {tab === "on-tap" && <PracticePoolTab course={data} />}
         {tab === "tai-lieu" && <DocumentsTab course={data} onChanged={() => void reload()} />}
         {tab === "cai-dat" && (
           <div className="settings">

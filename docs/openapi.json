@@ -165,6 +165,41 @@
     "title": "AnswerIn",
     "type": "object"
    },
+   "AnswerPhotoOut": {
+    "description": "Một trang bài viết tay. Nội dung ảnh lấy riêng ở /attempts/{attempt_id}/photos/{id}.",
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "height": {
+      "title": "Height",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "question_id": {
+      "title": "Question Id",
+      "type": "integer"
+     },
+     "width": {
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "question_id",
+     "width",
+     "height",
+     "created_at"
+    ],
+    "title": "AnswerPhotoOut",
+    "type": "object"
+   },
    "AppealBrief": {
     "properties": {
      "created_at": {
@@ -407,6 +442,11 @@
    "AssignmentIn": {
     "additionalProperties": false,
     "properties": {
+     "allow_photos": {
+      "default": false,
+      "title": "Allow Photos",
+      "type": "boolean"
+     },
      "allow_review": {
       "default": false,
       "title": "Allow Review",
@@ -503,6 +543,10 @@
    },
    "AssignmentOut": {
     "properties": {
+     "allow_photos": {
+      "title": "Allow Photos",
+      "type": "boolean"
+     },
      "allow_review": {
       "title": "Allow Review",
       "type": "boolean"
@@ -535,6 +579,10 @@
       "title": "Closes At",
       "type": "string"
      },
+     "course_id": {
+      "title": "Course Id",
+      "type": "integer"
+     },
      "course_name": {
       "anyOf": [
        {
@@ -552,6 +600,10 @@
      },
      "duration_minutes": {
       "title": "Duration Minutes",
+      "type": "integer"
+     },
+     "essay_count": {
+      "title": "Essay Count",
       "type": "integer"
      },
      "exam_id": {
@@ -713,6 +765,7 @@
      "exam_id",
      "class_id",
      "class_name",
+     "course_id",
      "course_name",
      "title",
      "description",
@@ -725,8 +778,10 @@
      "proctoring",
      "open_book",
      "allow_review",
+     "allow_photos",
      "appeal_days",
      "question_count",
+     "essay_count",
      "total_points",
      "state"
     ],
@@ -877,6 +932,17 @@
    "AssignmentUpdate": {
     "additionalProperties": false,
     "properties": {
+     "allow_photos": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allow Photos"
+     },
      "allow_review": {
       "anyOf": [
        {
@@ -1089,6 +1155,17 @@
       "title": "Open Book",
       "type": "boolean"
      },
+     "photo_limit": {
+      "title": "Photo Limit",
+      "type": "integer"
+     },
+     "photos": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerPhotoOut"
+      },
+      "title": "Photos",
+      "type": "array"
+     },
      "proctoring": {
       "title": "Proctoring",
       "type": "boolean"
@@ -1138,8 +1215,10 @@
      "server_time",
      "proctoring",
      "open_book",
+     "photo_limit",
      "questions",
-     "answers"
+     "answers",
+     "photos"
     ],
     "title": "AttemptOut",
     "type": "object"
@@ -1387,6 +1466,36 @@
      "events"
     ],
     "title": "AttemptReview",
+    "type": "object"
+   },
+   "Body_add_from_phone_api_photo_links__attempt_id___question_id__photos__photo_id__put": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "format": "binary",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "title": "Body_add_from_phone_api_photo_links__attempt_id___question_id__photos__photo_id__put",
+    "type": "object"
+   },
+   "Body_add_photo_api_attempts__attempt_id__answers__question_id__photos__photo_id__put": {
+    "properties": {
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "format": "binary",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "title": "Body_add_photo_api_attempts__attempt_id__answers__question_id__photos__photo_id__put",
     "type": "object"
    },
    "Body_import_questions_api_courses__course_id__questions_import_post": {
@@ -2369,7 +2478,8 @@
        "tab_hidden",
        "fullscreen_exit",
        "camera_off",
-       "paste"
+       "paste",
+       "photo"
       ],
       "title": "Kind",
       "type": "string"
@@ -2402,6 +2512,7 @@
        "fullscreen_exit",
        "camera_off",
        "paste",
+       "photo",
        "new_device"
       ],
       "title": "Kind",
@@ -3550,6 +3661,27 @@
     "title": "Page[AdminUserRow]",
     "type": "object"
    },
+   "Page_AnswerPhotoOut_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerPhotoOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "Page[AnswerPhotoOut]",
+    "type": "object"
+   },
    "Page_AppealOut_": {
     "properties": {
      "items": {
@@ -3737,6 +3869,48 @@
      "total"
     ],
     "title": "Page[Notice]",
+    "type": "object"
+   },
+   "Page_PracticeCourse_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeCourse"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "Page[PracticeCourse]",
+    "type": "object"
+   },
+   "Page_PracticeQuestion_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeQuestion"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "Page[PracticeQuestion]",
     "type": "object"
    },
    "Page_QuestionIn_": {
@@ -3964,6 +4138,107 @@
     "title": "PasswordOnly",
     "type": "object"
    },
+   "PhotoLinkIn": {
+    "additionalProperties": false,
+    "properties": {
+     "token": {
+      "maxLength": 80,
+      "minLength": 10,
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token"
+    ],
+    "title": "PhotoLinkIn",
+    "type": "object"
+   },
+   "PhotoLinkOut": {
+    "description": "Đường dẫn để mở trên điện thoại, chỉ gửi được ảnh cho đúng một câu và hết hạn sau ít phút.",
+    "properties": {
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "server_time": {
+      "format": "date-time",
+      "title": "Server Time",
+      "type": "string"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token",
+     "expires_at",
+     "server_time"
+    ],
+    "title": "PhotoLinkOut",
+    "type": "object"
+   },
+   "PhotoPageOut": {
+    "description": "Những gì trang chụp trên điện thoại được biết. Không có nội dung câu hỏi, vì ai cầm đường dẫn cũng mở được.",
+    "properties": {
+     "attempt_id": {
+      "title": "Attempt Id",
+      "type": "integer"
+     },
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "given_name": {
+      "title": "Given Name",
+      "type": "string"
+     },
+     "limit": {
+      "title": "Limit",
+      "type": "integer"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "photos": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerPhotoOut"
+      },
+      "title": "Photos",
+      "type": "array"
+     },
+     "question_id": {
+      "title": "Question Id",
+      "type": "integer"
+     },
+     "server_time": {
+      "format": "date-time",
+      "title": "Server Time",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "attempt_id",
+     "question_id",
+     "title",
+     "given_name",
+     "number",
+     "limit",
+     "photos",
+     "expires_at",
+     "server_time"
+    ],
+    "title": "PhotoPageOut",
+    "type": "object"
+   },
    "PickRequest": {
     "additionalProperties": false,
     "properties": {
@@ -3985,6 +4260,11 @@
       "minItems": 1,
       "title": "Rules",
       "type": "array"
+     },
+     "with_practice": {
+      "default": false,
+      "title": "With Practice",
+      "type": "boolean"
      }
     },
     "required": [
@@ -4094,6 +4374,305 @@
      "height"
     ],
     "title": "PictureOut",
+    "type": "object"
+   },
+   "PoolChapter": {
+    "properties": {
+     "chapter": {
+      "title": "Chapter",
+      "type": "string"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "integer"
+     },
+     "open": {
+      "title": "Open",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chapter",
+     "total",
+     "open",
+     "hidden"
+    ],
+    "title": "PoolChapter",
+    "type": "object"
+   },
+   "PoolIn": {
+    "additionalProperties": false,
+    "properties": {
+     "chapter": {
+      "anyOf": [
+       {
+        "maxLength": 150,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chapter"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "open"
+    ],
+    "title": "PoolIn",
+    "type": "object"
+   },
+   "PoolMiss": {
+    "properties": {
+     "chapter": {
+      "title": "Chapter",
+      "type": "string"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "first_right": {
+      "title": "First Right",
+      "type": "number"
+     },
+     "question_id": {
+      "title": "Question Id",
+      "type": "integer"
+     },
+     "students": {
+      "title": "Students",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "question_id",
+     "content",
+     "chapter",
+     "students",
+     "first_right"
+    ],
+    "title": "PoolMiss",
+    "type": "object"
+   },
+   "PracticeAnswerIn": {
+    "additionalProperties": false,
+    "properties": {
+     "choice_ids": {
+      "items": {
+       "maximum": 2147483647.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Choice Ids",
+      "type": "array"
+     },
+     "question_id": {
+      "maximum": 2147483647.0,
+      "minimum": 1.0,
+      "title": "Question Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "question_id",
+     "choice_ids"
+    ],
+    "title": "PracticeAnswerIn",
+    "type": "object"
+   },
+   "PracticeChapter": {
+    "properties": {
+     "chapter": {
+      "title": "Chapter",
+      "type": "string"
+     },
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "wrong": {
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chapter",
+     "total",
+     "done",
+     "wrong"
+    ],
+    "title": "PracticeChapter",
+    "type": "object"
+   },
+   "PracticeCourse": {
+    "properties": {
+     "chapters": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeChapter"
+      },
+      "title": "Chapters",
+      "type": "array"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "course_id": {
+      "title": "Course Id",
+      "type": "integer"
+     },
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "wrong": {
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "course_id",
+     "name",
+     "code",
+     "total",
+     "done",
+     "wrong",
+     "chapters"
+    ],
+    "title": "PracticeCourse",
+    "type": "object"
+   },
+   "PracticePool": {
+    "properties": {
+     "answers": {
+      "title": "Answers",
+      "type": "integer"
+     },
+     "chapters": {
+      "items": {
+       "$ref": "#/components/schemas/PoolChapter"
+      },
+      "title": "Chapters",
+      "type": "array"
+     },
+     "missed": {
+      "items": {
+       "$ref": "#/components/schemas/PoolMiss"
+      },
+      "title": "Missed",
+      "type": "array"
+     },
+     "students": {
+      "title": "Students",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "chapters",
+     "students",
+     "answers",
+     "missed"
+    ],
+    "title": "PracticePool",
+    "type": "object"
+   },
+   "PracticeQuestion": {
+    "properties": {
+     "chapter": {
+      "title": "Chapter",
+      "type": "string"
+     },
+     "choices": {
+      "items": {
+       "$ref": "#/components/schemas/AttemptChoice"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "images": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Images",
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "single",
+       "multiple",
+       "essay"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "chapter",
+     "content",
+     "images",
+     "choices"
+    ],
+    "title": "PracticeQuestion",
+    "type": "object"
+   },
+   "PracticeVerdict": {
+    "description": "Chỉ gửi đáp án của câu vừa trả lời, không gửi trước đáp án của cả lượt.",
+    "properties": {
+     "correct_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Correct Ids",
+      "type": "array"
+     },
+     "explanation": {
+      "title": "Explanation",
+      "type": "string"
+     },
+     "right": {
+      "title": "Right",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "right",
+     "correct_ids",
+     "explanation"
+    ],
+    "title": "PracticeVerdict",
     "type": "object"
    },
    "Problem": {
@@ -4324,6 +4903,17 @@
       "title": "Kind",
       "type": "string"
      },
+     "practice": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Practice"
+     },
      "rubric": {
       "default": "",
       "maxLength": 10000,
@@ -4392,6 +4982,10 @@
       "title": "Kind",
       "type": "string"
      },
+     "practice": {
+      "title": "Practice",
+      "type": "boolean"
+     },
      "regraded": {
       "default": 0,
       "title": "Regraded",
@@ -4423,10 +5017,25 @@
      "rubric",
      "images",
      "archived",
+     "practice",
      "choices",
      "updated_at"
     ],
     "title": "QuestionOut",
+    "type": "object"
+   },
+   "QuestionPoolIn": {
+    "additionalProperties": false,
+    "properties": {
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "open"
+    ],
+    "title": "QuestionPoolIn",
     "type": "object"
    },
    "QuestionStat": {
@@ -5949,6 +6558,13 @@
       "title": "Kind",
       "type": "string"
      },
+     "photos": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerPhotoOut"
+      },
+      "title": "Photos",
+      "type": "array"
+     },
      "points": {
       "title": "Points",
       "type": "string"
@@ -5967,6 +6583,7 @@
      "choices",
      "choice_ids",
      "text",
+     "photos",
      "earned",
      "grade_status",
      "feedback",
@@ -6069,6 +6686,13 @@
       "title": "Kind",
       "type": "string"
      },
+     "photos": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerPhotoOut"
+      },
+      "title": "Photos",
+      "type": "array"
+     },
      "points": {
       "title": "Points",
       "type": "string"
@@ -6088,6 +6712,10 @@
      "text": {
       "title": "Text",
       "type": "string"
+     },
+     "transcript": {
+      "title": "Transcript",
+      "type": "string"
      }
     },
     "required": [
@@ -6102,6 +6730,8 @@
      "explanation",
      "choice_ids",
      "text",
+     "photos",
+     "transcript",
      "earned",
      "grade_status",
      "feedback",
@@ -6355,6 +6985,7 @@
          "fullscreen_exit",
          "camera_off",
          "paste",
+         "photo",
          "new_device"
         ],
         "type": "string"
@@ -13090,6 +13721,338 @@
     ]
    }
   },
+  "/api/attempts/{attempt_id}/answers/{question_id}/photo-link": {
+   "post": {
+    "description": "Tạo đường dẫn để quét bằng điện thoại, vì chụp giấy bằng webcam của máy tính rất khó đọc.",
+    "operationId": "open_link_api_attempts__attempt_id__answers__question_id__photo_link_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoLinkOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Open Link",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
+  "/api/attempts/{attempt_id}/answers/{question_id}/photos/{photo_id}": {
+   "put": {
+    "description": "Mã ảnh do trình duyệt đặt; gửi lại cùng mã thì vẫn là một ảnh.",
+    "operationId": "add_photo_api_attempts__attempt_id__answers__question_id__photos__photo_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_photo_api_attempts__attempt_id__answers__question_id__photos__photo_id__put"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnswerPhotoOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Add Photo",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
   "/api/attempts/{attempt_id}/answers/{question_id}/regrade": {
    "post": {
     "operationId": "regrade_api_attempts__attempt_id__answers__question_id__regrade_post",
@@ -13988,6 +14951,444 @@
     "summary": "History",
     "tags": [
      "Làm bài"
+    ]
+   }
+  },
+  "/api/attempts/{attempt_id}/photos": {
+   "get": {
+    "description": "Trang làm bài hỏi lại trong lúc sinh viên đang chụp bằng điện thoại.",
+    "operationId": "list_photos_api_attempts__attempt_id__photos_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_AnswerPhotoOut_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "List Photos",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
+  "/api/attempts/{attempt_id}/photos/{photo_id}": {
+   "delete": {
+    "operationId": "remove_photo_api_attempts__attempt_id__photos__photo_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Remove Photo",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   },
+   "get": {
+    "description": "Chủ bài làm và giảng viên của lớp xem được, người khác nhận 404.",
+    "operationId": "show_photo_api_attempts__attempt_id__photos__photo_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Show Photo",
+    "tags": [
+     "Ảnh bài viết tay"
     ]
    }
   },
@@ -19287,6 +20688,303 @@
     ]
    }
   },
+  "/api/courses/{course_id}/practice": {
+   "get": {
+    "operationId": "get_pool_api_courses__course_id__practice_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "course_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Course Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticePool"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Get Pool",
+    "tags": [
+     "Kho ôn tập"
+    ]
+   },
+   "put": {
+    "description": "Mở hoặc đóng cả một chương, hoặc cả học phần nếu không ghi chương.",
+    "operationId": "set_pool_api_courses__course_id__practice_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "course_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Course Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PoolIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticePool"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Set Pool",
+    "tags": [
+     "Kho ôn tập"
+    ]
+   }
+  },
   "/api/courses/{course_id}/question-figures": {
    "get": {
     "description": "Ngân hàng có bao nhiêu câu theo từng loại, độ khó và chương, đếm trong database nên bao nhiêu câu cũng nhanh.",
@@ -19520,6 +21218,24 @@
        "default": false,
        "title": "Archived",
        "type": "boolean"
+      }
+     },
+     {
+      "description": "Chỉ lấy câu đang (hoặc không) cho ôn",
+      "in": "query",
+      "name": "practice",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Chỉ lấy câu đang (hoặc không) cho ôn",
+       "title": "Practice"
       }
      },
      {
@@ -22481,6 +24197,765 @@
     ]
    }
   },
+  "/api/photo-links": {
+   "post": {
+    "description": "Đổi mã trong đường dẫn lấy vé. Mã nằm sau dấu # nên trình duyệt không gửi nó kèm địa chỉ trang, nhật ký máy chủ cũng\nkhông thấy; từ đây về sau trang chỉ dùng vé trong cookie HttpOnly.",
+    "operationId": "use_link_api_photo_links_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoLinkIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoPageOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "summary": "Use Link",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
+  "/api/photo-links/{attempt_id}/{question_id}": {
+   "get": {
+    "operationId": "phone_page_api_photo_links__attempt_id___question_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoPageOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "summary": "Phone Page",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
+  "/api/photo-links/{attempt_id}/{question_id}/photos/{photo_id}": {
+   "delete": {
+    "operationId": "remove_from_phone_api_photo_links__attempt_id___question_id__photos__photo_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "summary": "Remove From Phone",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   },
+   "get": {
+    "operationId": "show_on_phone_api_photo_links__attempt_id___question_id__photos__photo_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "summary": "Show On Phone",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   },
+   "put": {
+    "operationId": "add_from_phone_api_photo_links__attempt_id___question_id__photos__photo_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "photo_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Photo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attempt_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Attempt Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_from_phone_api_photo_links__attempt_id___question_id__photos__photo_id__put"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnswerPhotoOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "summary": "Add From Phone",
+    "tags": [
+     "Ảnh bài viết tay"
+    ]
+   }
+  },
   "/api/pictures": {
    "post": {
     "operationId": "upload_api_pictures_post",
@@ -22751,6 +25226,623 @@
     "summary": "Show",
     "tags": [
      "Hình trong câu hỏi"
+    ]
+   }
+  },
+  "/api/practice": {
+   "get": {
+    "operationId": "list_courses_api_practice_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_PracticeCourse_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "List Courses",
+    "tags": [
+     "Kho ôn tập"
+    ]
+   }
+  },
+  "/api/practice/{course_id}": {
+   "get": {
+    "operationId": "get_course_api_practice__course_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "course_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Course Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeCourse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Get Course",
+    "tags": [
+     "Kho ôn tập"
+    ]
+   }
+  },
+  "/api/practice/{course_id}/answers": {
+   "post": {
+    "operationId": "answer_api_practice__course_id__answers_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "course_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Course Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PracticeAnswerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeVerdict"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Answer",
+    "tags": [
+     "Kho ôn tập"
+    ]
+   }
+  },
+  "/api/practice/{course_id}/questions": {
+   "get": {
+    "description": "Một lượt ôn: câu ngẫu nhiên, ưu tiên câu chưa ôn và câu từng sai. Không kèm đáp án.",
+    "operationId": "draw_questions_api_practice__course_id__questions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "course_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Course Id",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Bỏ trống là mọi chương",
+      "in": "query",
+      "name": "chapter",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 150,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Bỏ trống là mọi chương",
+       "title": "Chapter"
+      }
+     },
+     {
+      "in": "query",
+      "name": "count",
+      "required": false,
+      "schema": {
+       "default": 10,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Count",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Chỉ lấy câu lần gần nhất làm sai",
+      "in": "query",
+      "name": "only_wrong",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Chỉ lấy câu lần gần nhất làm sai",
+       "title": "Only Wrong",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_PracticeQuestion_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Draw Questions",
+    "tags": [
+     "Kho ôn tập"
     ]
    }
   },
@@ -23307,6 +26399,160 @@
     "summary": "Update Question",
     "tags": [
      "Ngân hàng câu hỏi"
+    ]
+   }
+  },
+  "/api/questions/{question_id}/practice": {
+   "put": {
+    "operationId": "set_question_api_questions__question_id__practice_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "question_id",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Question Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QuestionPoolIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QuestionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Chưa đăng nhập"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không có quyền"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không tìm thấy"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Không thực hiện được ở trạng thái hiện tại"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Dữ liệu chưa hợp lệ"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Thao tác quá nhanh"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Máy chủ đang bận"
+     }
+    },
+    "security": [
+     {
+      "OAuth2PasswordBearer": []
+     }
+    ],
+    "summary": "Set Question",
+    "tags": [
+     "Kho ôn tập"
     ]
    }
   },

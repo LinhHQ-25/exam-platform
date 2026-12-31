@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from app import ai, ai_setup, mail_setup
+from app import ai, ai_eval, ai_setup, mail_setup
 
 KEY = "khoa-gemini-gia-0123456789"
 
@@ -13,7 +13,7 @@ KEY = "khoa-gemini-gia-0123456789"
 @pytest.fixture
 def google(monkeypatch, tmp_path):
     """Giả lập cổng Gemini. `points[tên mô hình]` là điểm cho (bài đủ ý, bài không có ý nào) hoặc một mã lỗi."""
-    box = {"listed": 200, "points": {}, "asked": []}
+    box = {"listed": 200, "points": {}, "asked": [], "reads": ai_eval.papers()["bai-1-cau-2"]}
     ids = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.8-flash-image", "gemini-3.9-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-pro", "veo-3"]
 
     def get(url, headers, timeout):
@@ -26,12 +26,17 @@ def google(monkeypatch, tmp_path):
         request = httpx.Request("POST", url)
         if isinstance(result, int):
             return httpx.Response(result, json={}, request=request)
-        points = result[ai_setup.WRONG in json["messages"][1]["content"]]
+        content = json["messages"][1]["content"]
+        if isinstance(content, list):
+            assert content[0]["image_url"]["url"].startswith("data:image/webp;base64,")
+            return httpx.Response(200, json={"choices": [{"message": {"content": box["reads"]}}]}, request=request)
+        points = result[ai_setup.WRONG in content]
         return httpx.Response(200, json={"choices": [{"message": {"content": f'{{"points": {points}}}'}}]}, request=request)
 
     monkeypatch.setattr(httpx, "get", get)
     monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setattr(mail_setup.getpass, "getpass", lambda _: f" {KEY}\n")
+    monkeypatch.setattr("builtins.input", lambda _: "c")
     for name in ("AI_PROVIDER", "AI_BASE_URL", "AI_MODEL", "AI_API_KEY"):
         monkeypatch.setenv(name, "")
     path = tmp_path / ".env"
@@ -41,8 +46,20 @@ def google(monkeypatch, tmp_path):
     return box
 
 
-def test_newest_stable_flash_comes_first(google):
-    assert ai_setup.models(KEY) == ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.9-flash-preview"]
+def test_newest_stable_flash_comes_first_and_lite_leads_on_the_free_plan(google):
+    assert ai_setup.models(KEY, True) == ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.9-flash-preview"]
+    assert ai_setup.models(KEY, False) == ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.9-flash-preview"]
+
+
+def test_enter_keeps_the_key_already_in_env(google, monkeypatch, capsys):
+    for name, value in {"AI_PROVIDER": "openai", "AI_BASE_URL": f"{ai_setup.GEMINI}/", "AI_MODEL": "gemini-3.6-flash", "AI_API_KEY": KEY}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(mail_setup.getpass, "getpass", lambda _: "")
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    google["points"] = {"gemini-3.5-flash-lite": (2, 0)}
+    assert ai_setup.main() == 0 and google["asked"][0] == "gemini-3.5-flash-lite"
+    assert "AI_MODEL=gemini-3.5-flash-lite" in google["env"].read_text(encoding="utf-8")
+    assert KEY not in capsys.readouterr().out
 
 
 def test_setup_skips_models_that_fail_and_saves_the_one_that_grades_well(google, capsys):
@@ -52,7 +69,15 @@ def test_setup_skips_models_that_fail_and_saves_the_one_that_grades_well(google,
     assert lines[0] == "SECRET_KEY=giu-nguyen" and "# AI" in lines
     assert "AI_MODEL=gemini-3.5-flash-lite" in lines and f"AI_API_KEY={KEY}" in lines
     assert ai.enabled()
-    assert KEY not in capsys.readouterr().out  # khoá không bao giờ hiện ra màn hình
+    shown = capsys.readouterr().out
+    assert KEY not in shown  # khoá không bao giờ hiện ra màn hình
+    assert "đúng 100% ký tự" in shown
+
+
+def test_model_that_cannot_read_photos_is_still_used(google, capsys):
+    google["points"], google["reads"] = {"gemini-3.8-flash": (2, 0)}, ai.UNREADABLE
+    assert ai_setup.main() == 0
+    assert "sẽ chờ giảng viên chấm" in capsys.readouterr().out and "AI_MODEL=gemini-3.8-flash" in google["env"].read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("listed", [400, 403, 503])

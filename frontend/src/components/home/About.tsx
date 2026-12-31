@@ -51,7 +51,7 @@ export default function About() {
           <summary>
             Cần chuẩn bị thiết bị gì? <Plus className="ic" aria-hidden="true" />
           </summary>
-          <p>Một máy tính hoặc điện thoại có trình duyệt và mạng Internet, không phải cài thêm phần mềm. Bài thi có giám sát thì cần camera.</p>
+          <p>Một máy tính hoặc điện thoại có trình duyệt và mạng Internet, không phải cài thêm phần mềm. Bài thi có giám sát thì cần camera; bài cho nộp ảnh viết tay thì cần điện thoại để chụp.</p>
         </details>
         <details name="thong-tin">
           <summary>

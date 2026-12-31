@@ -40,6 +40,7 @@ async function loadEntries(role: Role): Promise<Entry[]> {
     })),
   ];
   if (role === "teacher") {
+    entries.push({ label: "Thử giám sát bằng camera", hint: "Trang", to: "/thu-giam-sat" });
     const [courses, exams] = await Promise.all([coursesApi.list(), examsApi.list()]);
     entries.push(
       ...courses.map((item) => ({ label: item.name, hint: "Học phần", to: `/hoc-phan/${item.id}` })),

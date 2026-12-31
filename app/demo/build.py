@@ -9,11 +9,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from random import Random
 
-from sqlalchemy import delete, insert, or_, select
+from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.demo import bank_a, bank_b, behavior, outside, people
 from app.demo.generated import generate
+from app.demo.written import add_written
 from app.models import (
     Answer,
     Appeal,
@@ -28,6 +29,7 @@ from app.models import (
     DocumentChunk,
     Exam,
     ExamQuestion,
+    PracticeRecord,
     ProctorEvent,
     Question,
     User,
@@ -108,6 +110,8 @@ class Builder:
         self.db = db
         self.seed = seed
         self.rng = Random(seed)
+        self.practice_rng = Random(f"on-tap|{seed}")
+        self.practice_only = 0
         self.scale = scale
         self.now = datetime.now(timezone.utc).replace(microsecond=0)
         self.password_hash = hash_password(password)
@@ -312,6 +316,69 @@ class Builder:
                 ],
             )
             self.classes.append((classroom, members))
+
+    # ---------- Kho ôn tập ----------
+
+    def add_practice(self) -> None:
+        """Bốn chương đầu mở cho sinh viên ôn, thêm một số câu tính toán chỉ dùng để ôn. Câu của bài sắp thi thì cất đi,
+        chỉ để sót ba câu như giảng viên quên, để thấy hệ thống nhắc và tự ẩn chúng khỏi sinh viên.
+
+        Dùng nguồn ngẫu nhiên riêng nên phần dữ liệu có từ trước không đổi."""
+        rng = self.practice_rng
+        opened: dict[int, list[Question]] = {}
+        for code, course in self.courses.items():
+            chapters = BANKS[code][2]
+            known = {question.content for question, _ in self.banks[code]}
+            extra = [entry for entry in generate(code, rng, 8) if entry[2] not in known]
+            rng.shuffle(extra)
+            created = self.at(-34, 20)
+            fresh = []
+            for order, (chapter, difficulty, content, options, why) in enumerate(extra):
+                shown = [(text, index == 0) for index, text in enumerate(options)]
+                rng.shuffle(shown)
+                moment = created + timedelta(minutes=order * 3)
+                question = Question(
+                    course_id=course.id, teacher_id=course.teacher_id, kind="single", chapter=chapters[chapter], difficulty=difficulty,
+                    content=content, explanation=why, practice=True, created_at=moment, updated_at=moment,
+                    choices=[Choice(position=i, content=text, is_correct=ok) for i, (text, ok) in enumerate(shown)],
+                )  # fmt: skip
+                fresh.append(question)
+            self.db.add_all(fresh)
+            self.practice_only += len(fresh)
+            reserved = {item.question_id for plan in PLANS if plan.day > 0 for item in self.exams[code, plan.title].items}
+            usable = [question for question, chapter in self.banks[code] if question.kind != "essay" and chapter < 4]
+            forgotten = rng.sample([question for question in usable if question.id in reserved], 3)
+            opening = [question for question in usable if question.id not in reserved or question in forgotten]
+            # Mở cho ôn không phải là sửa câu hỏi, nên giữ nguyên ngày sửa.
+            chosen = Question.id.in_([question.id for question in opening])
+            self.db.execute(update(Question).where(chosen).values(practice=True, updated_at=Question.updated_at))
+            self.db.flush()
+            for question in fresh:
+                self.items[question.id] = behavior.make_item(rng, "single", question.difficulty, 3, len(question.content))
+            opened[course.id] = fresh + opening
+            self.count("câu cho ôn", len(opened[course.id]))
+
+        codes = {course.id: code for code, course in self.courses.items()}
+        rows = []
+        for classroom, members in self.classes:
+            pool, code = opened[classroom.course_id], codes[classroom.course_id]
+            for user in members:
+                if rng.random() < 0.42:  # không phải ai cũng tự ôn
+                    continue
+                theta = self.people[user.id].theta(code, rng)
+                for question in rng.sample(pool, min(len(pool), max(3, int(rng.gauss(18, 9))))):
+                    first = behavior.knows(rng, self.items[question.id], theta)
+                    again = rng.choice([0, 0, 1]) if first else rng.choice([0, 1, 1, 2])
+                    later = [rng.random() < 0.82 for _ in range(again)]
+                    rows.append(
+                        {
+                            "student_id": user.id, "question_id": question.id, "seen": 1 + again, "right": int(first) + sum(later),
+                            "first_right": first, "last_right": later[-1] if later else first,
+                            "last_at": self.now - timedelta(minutes=rng.uniform(5, 60 * 24 * 30)),
+                        }  # fmt: skip
+                    )
+        self.db.execute(insert(PracticeRecord), rows)
+        self.count("lượt ôn", sum(row["seen"] for row in rows))
 
     # ---------- Làm bài ----------
 
@@ -626,6 +693,8 @@ class Builder:
             self.add_exams(code)
         self.add_classes()
         self.add_assignments()
+        self.add_practice()
+        add_written(self)
         if self.audit:
             self.db.execute(insert(AuditLog), self.audit)
         extra = outside.add_outside(self.db, self.now, self.password_hash, self.seed)
@@ -634,7 +703,7 @@ class Builder:
             "giảng viên": len(people.TEACHERS),
             "sinh viên": sum(len(group) for group in self.cohorts.values()),
             "học phần": len(self.courses),
-            "câu hỏi": sum(len(bank) for bank in self.banks.values()),
+            "câu hỏi": sum(len(bank) for bank in self.banks.values()) + self.practice_only,
             "đề thi": len(self.exams),
             "lớp học phần": len(self.classes),
             **self.made.counts,

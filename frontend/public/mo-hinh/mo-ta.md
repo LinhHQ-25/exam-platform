@@ -1,7 +1,19 @@
-# Mô hình giám sát phòng thi, bản khởi đầu
+# Mô hình giám sát phòng thi
 
-D-FINE-N (khoảng 4 triệu tham số), nhận ra người, điện thoại và sách vở. Đây là trọng số gốc học trên COCO, chỉ rút gọn còn ba lớp, **chưa huấn luyện thêm cho ảnh webcam và chưa đo độ chính xác**. Ngưỡng tạm đặt 0,5.
+Bản 2026-12-31 00:50, vòng tốt nhất 11/12. D-FINE-N, vào 416×416, 15.4 MB, chạy trong trình duyệt.
 
-Chạy sổ `ml/giam-sat/huan-luyen.ipynb` để có bản đã huấn luyện, kèm số đo.
+**Dữ liệu.** COCO 2017: 11767 ảnh huấn luyện, 904 ảnh chọn ngưỡng, 904 ảnh kiểm. Ảnh được làm xấu cho giống webcam.
 
-Nguồn: D-FINE (Peng và cộng sự, 2024), giấy phép Apache-2.0. Dữ liệu COCO 2017, nhãn CC BY 4.0.
+| Theo từng ảnh kiểu webcam | Bắt được trước | Bắt được sau | Báo nhầm sau |
+|---|---|---|---|
+| điện thoại | 59,7% | 61,2% | 1,4% |
+| sách vở | 40,5% | 47,6% | 1,1% |
+| từ 2 người trở lên | 75,4% | 81,8% | 1,1% |
+
+**Ảnh webcam thật**
+
+- Chưa thử với ảnh webcam thật.
+
+**Giới hạn.** COCO không phải ảnh phòng thi, nên các con số trên chỉ cho biết mô hình tốt lên hay kém đi. Mô hình không nhận ra tờ giấy rời, tai nghe và điện thoại nằm ngoài khung hình. Kết quả là gợi ý để giảng viên xem lại, không dùng để kết luận gian lận.
+
+**Nguồn.** Trọng số ban đầu: D-FINE (Peng và cộng sự, 2024), Apache-2.0. Nhãn COCO: CC BY 4.0.

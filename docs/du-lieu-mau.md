@@ -6,9 +6,11 @@
 | --- | --- |
 | Giảng viên, sinh viên | 4, 443 |
 | Học phần, lớp học phần | 8, 16 |
-| Câu hỏi | 420 |
-| Lần giao bài | 80 |
-| Bài làm, câu trả lời | khoảng 2.700, 53.600 |
+| Câu hỏi | 576, trong đó 361 câu mở cho sinh viên ôn |
+| Lần giao bài | 81 |
+| Bài làm, câu trả lời | khoảng 2.700, 53.700 |
+| Lượt ôn tập | khoảng 12.000, của 314 sinh viên |
+| Bài viết tay chụp ảnh | 5 bài, 7 trang |
 | Gia sư, bài kiểm tra nhanh | 1, 3 (24 học sinh lớp Toán 9, đề có công thức và hình) |
 | Yêu cầu xác nhận giảng viên | 2 đang chờ, kèm ảnh thẻ mẫu tự vẽ |
 
@@ -27,6 +29,10 @@ P(đúng) = c + (1 − c) / (1 + exp(−a (θ − b)))
 ```
 
 Bài tự luận được ghép từ từng ý trong barem ở bốn mức: đủ ý, hời hợt, sai, bỏ sót.
+
+**Trang viết tay do phần mềm vẽ.** Bài “Kiểm tra viết chương 4 và 5” của một lớp Cơ sở dữ liệu có 5 sinh viên nộp ảnh. Chữ là các phông viết tay giấy phép mở (OFL), vẽ trên giấy kẻ ngang rồi làm nghiêng, tối góc và nhiễu như ảnh chụp bằng điện thoại. Chữ đúng của từng trang nằm ở `app/demo/bai-viet-tay/chu.json`, nhờ vậy đo được AI đọc sai bao nhiêu. Chữ viết thật khó đọc hơn, nên con số đo trên các trang này là mức tốt nhất có thể mong đợi.
+
+**Câu trong bài sắp thi.** Giảng viên trong dữ liệu mẫu để sót ba câu của bài cuối kỳ trong kho ôn tập. Trang soạn đề nhắc việc này, và hệ thống tự ẩn ba câu đó khỏi sinh viên.
 
 ## Mức độ giống thật
 

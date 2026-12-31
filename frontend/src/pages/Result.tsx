@@ -5,7 +5,8 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { AppealRequest } from "../components/AppealBox";
 import { ScoreSlip } from "../components/Bubbles";
 import PageLoading from "../components/PageLoading";
-import { attemptsApi, dateTime, LETTERS, points } from "../lms";
+import { PhotoStrip } from "../components/PhotoViewer";
+import { attemptsApi, dateTime, LETTERS, photosApi, points } from "../lms";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useHashTarget } from "../useHashTarget";
 import { useLoad } from "../useLoad";
@@ -89,7 +90,8 @@ export default function ResultPage() {
                 <Figures images={question.images} label={`câu ${index + 1}`} />
                 {question.kind === "essay" ? (
                   <>
-                    <p className="essay-text">{question.text || "Bỏ trống."}</p>
+                    {(question.text || question.photos.length === 0) && <p className="essay-text">{question.text || "Bỏ trống."}</p>}
+                    {question.photos.length > 0 && <PhotoStrip photos={question.photos} url={(photoId) => photosApi.url(data.attempt_id, photoId)} />}
                     {question.feedback && (
                       <p className="review-explanation">
                         <b>Nhận xét: </b>

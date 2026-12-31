@@ -12,8 +12,8 @@ docker compose up -d --wait || goto :fail
 .venv\Scripts\python init_db.py || goto :fail
 .venv\Scripts\python -m pytest -q || goto :fail
 git check-ignore -q .env || (echo DUNG LAI: .env chua duoc bo qua & goto :fail)
-git add app alembic.ini pytest.ini e2e bat-ai.bat bat-gui-thu.bat mo-wifi.bat kiem-tra-cau-hinh.bat tao-du-lieu.bat tao-quan-tri.bat sao-luu.bat khoi-phuc.bat docker-compose.yml .env.example init_db.py tests scripts ml frontend chay.bat requirements.txt requirements.lock .gitignore README.md Dockerfile .dockerignore .github docs
-git diff --cached --quiet || git commit -q -m "Khu lam viec: chu lon hon, moi trang mot viec chinh, bo khoi lap lai; bat AI bang bat-ai.bat" || goto :fail
+git add app alembic.ini pytest.ini e2e bat-ai.bat do-ai.bat bat-gui-thu.bat mo-wifi.bat kiem-tra-cau-hinh.bat tao-du-lieu.bat tao-quan-tri.bat sao-luu.bat khoi-phuc.bat docker-compose.yml .env.example init_db.py tests scripts ml frontend chay.bat requirements.txt requirements.lock .gitignore README.md Dockerfile .dockerignore .github docs
+git diff --cached --quiet || git commit -q -m "Kho on tap, nop anh bai viet tay, mo hinh giam sat da train, thu camera, co chu to" || goto :fail
 git push || goto :fail
 echo.
 echo XONG. Mo http://127.0.0.1:8000 de dung thu. Bam Ctrl+C de dung server.

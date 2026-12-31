@@ -9,7 +9,9 @@ export type Kind = T.QuestionOut["kind"];
 export type Course = T.CourseResponse;
 export type Choice = T.ChoiceOut;
 export type Question = T.QuestionOut;
-export type QuestionInput = Omit<T.QuestionIn, "choices"> & {
+export type QuestionInput = Omit<T.QuestionIn, "choices" | "practice"> & {
+  /** Bỏ trống thì câu đang ở trong hay ngoài kho ôn tập vẫn giữ nguyên. */
+  practice?: boolean;
   /** id giữ nguyên khi sửa câu đã có, để bài làm cũ không mất lựa chọn. */
   choices: { id?: number | null; content: string; is_correct: boolean }[];
 };
@@ -24,6 +26,8 @@ export type MyStatus = NonNullable<Assignment["my_status"]>;
 export type AttemptQuestion = T.AttemptQuestion;
 export type SavedAnswer = T.SavedAnswer;
 export type Attempt = T.AttemptOut;
+export type AnswerPhoto = T.AnswerPhotoOut;
+export type PhotoPage = T.PhotoPageOut;
 export type AppealBrief = T.AppealBrief;
 export type Appeal = T.AppealOut;
 export type QuestionStat = T.QuestionStat;
@@ -41,6 +45,9 @@ export type CourseDocument = T.DocumentOut;
 export type AIStatus = T.AIStatus;
 export type ReviewSet = T.ReviewSet;
 export type ReviewSetDetail = T.ReviewSetDetail;
+export type PracticeCourse = T.PracticeCourse;
+export type PracticeQuestion = T.PracticeQuestion;
+export type PracticePool = T.PracticePool;
 export type SampleSummary = T.SampleSummary;
 export type SampleDetail = T.SampleDetail;
 export type SampleResult = T.SampleResultOut;
@@ -79,6 +86,7 @@ export interface QuestionFilters {
   difficulty?: number | null;
   kind?: Kind | null;
   archived?: boolean;
+  practice?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -118,7 +126,11 @@ export const examsApi = {
     courseId: number,
     rules: { chapter?: string | null; difficulty?: number | null; kind?: Kind | null; count: number }[],
     exclude: number[],
-  ) => api<{ question_ids: number[]; shortages: string[] }>(`/courses/${courseId}/exams/pick`, { json: { rules, exclude } }),
+    withPractice: boolean,
+  ) =>
+    api<{ question_ids: number[]; shortages: string[] }>(`/courses/${courseId}/exams/pick`, {
+      json: { rules, exclude, with_practice: withPractice },
+    }),
 };
 
 export const assignmentsApi = {
@@ -164,6 +176,33 @@ export const attemptsApi = {
     api<AttemptReview>(`/attempts/${id}/answers/${questionId}/regrade`, { method: "POST" }),
 };
 
+function photoBody(photo: Blob): FormData {
+  const body = new FormData();
+  body.append("file", photo, "trang");
+  return body;
+}
+
+/** Ảnh bài viết tay của một bài làm. Mã ảnh do trình duyệt đặt, nên gửi lại khi mất mạng cũng không bị trùng. */
+export const photosApi = {
+  url: (attemptId: number, photoId: string) => `/api/attempts/${attemptId}/photos/${photoId}`,
+  list: (attemptId: number) => items<AnswerPhoto>(`/attempts/${attemptId}/photos`),
+  add: (attemptId: number, questionId: number, photoId: string, photo: Blob) =>
+    api<AnswerPhoto>(`/attempts/${attemptId}/answers/${questionId}/photos/${photoId}`, { method: "PUT", body: photoBody(photo) }),
+  remove: (attemptId: number, photoId: string) => api<void>(`/attempts/${attemptId}/photos/${photoId}`, { method: "DELETE", repeatable: true }),
+  link: (attemptId: number, questionId: number) =>
+    api<T.PhotoLinkOut>(`/attempts/${attemptId}/answers/${questionId}/photo-link`, { method: "POST", repeatable: true }),
+};
+
+/** Trang chụp mở bằng điện thoại: không đăng nhập, mã trong đường dẫn đổi lấy vé gửi ảnh cho đúng một câu. */
+export const photoLinkApi = {
+  open: (token: string) => api<PhotoPage>("/photo-links", { json: { token }, repeatable: true }),
+  get: (place: string) => api<PhotoPage>(`/photo-links/${place}`),
+  url: (place: string, photoId: string) => `/api/photo-links/${place}/photos/${photoId}`,
+  add: (place: string, photoId: string, photo: Blob) =>
+    api<AnswerPhoto>(`/photo-links/${place}/photos/${photoId}`, { method: "PUT", body: photoBody(photo) }),
+  remove: (place: string, photoId: string) => api<void>(`/photo-links/${place}/photos/${photoId}`, { method: "DELETE", repeatable: true }),
+};
+
 export const documentsApi = {
   list: (courseId: number) => items<CourseDocument>(`/courses/${courseId}/documents`),
   upload: (courseId: number, file: File) => {
@@ -178,6 +217,24 @@ export const documentsApi = {
 export const reviewApi = {
   list: () => items<ReviewSet>("/review"),
   get: (id: number) => api<ReviewSetDetail>(`/review/${id}`),
+};
+
+/** Kho ôn tập của học phần. Đáp án chỉ về máy sau khi đã trả lời câu đó. */
+export const practiceApi = {
+  courses: () => items<PracticeCourse>("/practice"),
+  course: (id: number) => api<PracticeCourse>(`/practice/${id}`),
+  draw: (id: number, options: { chapter: string | null; count: number; onlyWrong: boolean }) => {
+    const search = new URLSearchParams({ count: String(options.count), only_wrong: String(options.onlyWrong) });
+    if (options.chapter !== null) search.set("chapter", options.chapter); // chuỗi rỗng là nhóm câu chưa ghi chương
+    return items<PracticeQuestion>(`/practice/${id}/questions?${search}`);
+  },
+  answer: (id: number, questionId: number, choiceIds: number[]) =>
+    api<T.PracticeVerdict>(`/practice/${id}/answers`, { json: { question_id: questionId, choice_ids: choiceIds } }),
+  pool: (courseId: number) => api<PracticePool>(`/courses/${courseId}/practice`),
+  open: (courseId: number, open: boolean, chapter: string | null) =>
+    api<PracticePool>(`/courses/${courseId}/practice`, { method: "PUT", json: { chapter, open } }),
+  openQuestion: (questionId: number, open: boolean) =>
+    api<Question>(`/questions/${questionId}/practice`, { method: "PUT", json: { open } }),
 };
 
 export const integrityApi = {
@@ -215,7 +272,11 @@ export const EVENT_LABEL: Record<EventKind, string> = {
   camera_off: "Tắt hoặc mất camera",
   paste: "Dán nội dung từ ngoài",
   new_device: "Mở bài trên thiết bị khác",
+  photo: "Chụp bài viết tay",
 };
+
+/** Việc được phép, chỉ ghi lại để giảng viên biết. */
+export const NEUTRAL_EVENTS = new Set<EventKind>(["photo"]);
 
 export const SHOW_RESULT_LABEL: Record<ShowResult, string> = {
   after_submit: "Ngay sau khi nộp",
