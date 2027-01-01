@@ -1,17 +1,17 @@
 # Thư viện dùng trực tiếp. Phiên bản chính xác của mọi thư viện, kèm mã băm, nằm ở requirements.lock.
 # Đổi tệp này xong thì sinh lại lock: uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock
-fastapi>=0.115
-uvicorn[standard]>=0.34
-python-multipart>=0.0.18
-email-validator>=2.2
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-pwdlib[argon2]>=0.2
-alembic>=1.14
-python-dotenv>=1.0
-httpx>=0.27
-openpyxl>=3.1
-pypdf>=5.0
-python-docx>=1.1
-pytest>=8.0
-defusedxml>=0.7  # openpyxl tự dùng thư viện này để đọc XML an toàn hơn
+fastapi>=0.170.1
+uvicorn[standard]>=0.58.0
+python-multipart>=0.0.37
+email-validator>=2.4.0
+sqlalchemy>=2.1.10
+psycopg[binary]>=3.3.11
+pwdlib[argon2]>=0.4.2
+alembic>=1.20.1
+python-dotenv>=1.2.5
+httpx>=0.29.0
+openpyxl>=3.1.5
+pypdf>=7.4.2
+python-docx>=1.2.0
+pytest>=9.2.0
+defusedxml>=0.7.1  # openpyxl tự dùng thư viện này để đọc XML an toàn hơn
